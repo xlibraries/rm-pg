@@ -25,6 +25,6 @@ jobs:
         run: /bin/bash tests/log.sh
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
       - name: Compile + extension unit tests
         run: npm ci && npm run compile && node tests/cli-link.js && node tests/scope.js && node tests/ignores.js
