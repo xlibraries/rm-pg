@@ -19,8 +19,11 @@ dial() { # LABEL MODE N [HINT]
   local label=$1 mode=$2 n=$3 hint=${4:-} extra=
   [ -n "$hint" ] && extra=",\"hint\":\"$hint\""
   echo "== $label: $n x $mode${hint:+, hint $hint}" >&2
+  local i body
   for i in $(seq 1 "$n"); do
-    (printf '%s\t%s\n' "$label" "$(post dial "{\"host\":\"$host\",\"port\":$port,\"run\":\"$label-$stamp-$i\",\"mode\":\"$mode\"$extra}")" >>"$out") &
+    # Body in a variable first: macOS bash 3.2 brace-expands {...} nested inside "$(...)" and splits it at commas.
+    body="{\"host\":\"$host\",\"port\":$port,\"run\":\"$label-$stamp-$i\",\"mode\":\"$mode\"$extra}"
+    (r=$(post dial "$body"); printf '%s\t%s\n' "$label" "$r" >>"$out") &
   done
   wait
 }
@@ -29,8 +32,10 @@ bench() { # LABEL N [HINT]: R2 read ceiling inside Cloudflare, no box involved
   local label=$1 n=$2 hint=${3:-} extra=
   [ -n "$hint" ] && extra=",\"hint\":\"$hint\""
   echo "== $label: $n x r2bench${hint:+, hint $hint}" >&2
+  local i body
   for i in $(seq 1 "$n"); do
-    (printf '%s\t%s\n' "$label" "$(post r2bench "{\"run\":\"$label-$stamp-$i\",\"key\":\"spike/256m.bin\",\"bytes\":1073741824,\"chunk\":33554432$extra}")" >>"$out") &
+    body="{\"run\":\"$label-$stamp-$i\",\"key\":\"spike/256m.bin\",\"bytes\":1073741824,\"chunk\":33554432$extra}"
+    (r=$(post r2bench "$body"); printf '%s\t%s\n' "$label" "$r" >>"$out") &
   done
   wait
 }
