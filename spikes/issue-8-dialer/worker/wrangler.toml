@@ -21,7 +21,8 @@ bucket_name = "rmpg-spike"
 ALLOWED_PREFIX = "spike/"
 MAX_CHUNK = "268435456" # 256 MiB per request
 
-# CPU per invocation. Streaming via pipeTo should use little; raise if the spike hits the limit
-# (needs the Workers Paid plan; the free plan allows 10 ms).
-[limits]
-cpu_ms = 300000
+# No [limits] block: the free plan rejects it (code 100328) and caps CPU at ~10 ms per request. Streaming
+# via pipeTo may stay under that; if the session gets cut, that is a result, and Workers Paid with
+#   [limits]
+#   cpu_ms = 300000
+# is the next step.
