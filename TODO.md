@@ -4,8 +4,8 @@ One at a time. Suggested order: quick wins first, then the pieces the rest build
 
 | # | Issue | GitHub | Size | Depends on |
 |---|---|---|---|---|
-| 1 | Tab completion for `rmpg` | [#2](https://github.com/xlibraries/rm-pg/issues/2) | S | — |
-| 2 | `rmpg log -f`: live follow | [#3](https://github.com/xlibraries/rm-pg/issues/3) | S | — |
+| 1 | Tab completion for `rmpg` (PR [#12](https://github.com/xlibraries/rm-pg/pull/12)) | [#2](https://github.com/xlibraries/rm-pg/issues/2) | S | — |
+| 2 | `rmpg log -f`: live follow, `rmpg jobs` (PR [#13](https://github.com/xlibraries/rm-pg/pull/13)) | [#3](https://github.com/xlibraries/rm-pg/issues/3) | S | — |
 | 3 | Sidebar shows only this folder's connections | [#4](https://github.com/xlibraries/rm-pg/issues/4) | S | — |
 | 4 | Own ignore file (`.rmpgignore`), not `.gitignore`; CLI to manage VMs | [#1](https://github.com/xlibraries/rm-pg/issues/1), [#5](https://github.com/xlibraries/rm-pg/issues/5) | M | — |
 | 5 | VS Code job logs view with a filter | [#6](https://github.com/xlibraries/rm-pg/issues/6) | M | 2 |
@@ -13,6 +13,8 @@ One at a time. Suggested order: quick wins first, then the pieces the rest build
 | 7 | Secrets never on the box (presigned URLs or a signing proxy) | [#8](https://github.com/xlibraries/rm-pg/issues/8) | L | — |
 | 8 | Box B ↔ box C sync without the data landing on the Mac | [#9](https://github.com/xlibraries/rm-pg/issues/9) | L | 7 or agent forwarding |
 | 9 | Sign in to providers (Vast, RunPod, Lightning, AWS, GCP, Azure, …) + bring-your-own | [#10](https://github.com/xlibraries/rm-pg/issues/10) | XL | 4 |
+| 10 | Storage per machine and purpose (e.g. R2 for training, GCS for inference/results) | [#14](https://github.com/xlibraries/rm-pg/issues/14) | L | 7, 8 |
+| 11 | Bug: one folder's `rmpg.outputs` / `extraIgnores` apply to every connection | [#16](https://github.com/xlibraries/rm-pg/issues/16) | S | — |
 
 ---
 
@@ -65,3 +67,13 @@ Now: paste an SSH command (bring-your-own already works this way).
 - Per-provider adapter: sign in (API key in macOS Keychain) → list my running instances → pick → Connect. Renting/destroying later.
 - SSH-VM providers fit directly: Vast, RunPod, Lambda, Lightning, AWS/GCP/Azure VMs.
 - Modal is serverless containers, not a VM you sync into: needs its own design or out of scope.
+
+## 10. Storage per machine and purpose
+Named stores in the project (no secrets), attached per machine: e.g. a training box reads R2, an inference box writes GCS.
+- Keys stay on the Mac and reach the box only through #8 (signing proxy or short-lived scoped tokens), limited to bucket/prefix and read vs read-write.
+- On the box: env vars / rclone remote / optional mount, so stock boto3, gcsfs, rclone code works.
+- `rmpg store ls|cp|sync`: box ↔ bucket directly, never through the Mac (#9).
+
+## 11. Settings leak across folders (bug)
+`cfg()` reads settings without the folder ([src/extension.ts:243](src/extension.ts#L243)), so one project's `rmpg.outputs` / `rmpg.extraIgnores` in user settings apply to every connection.
+- Read per folder (`getConfiguration('rmpg', folderUri)`, `"scope": "resource"`); long-term, project-owned config next to `.rmpgignore` (#1).
