@@ -2,7 +2,7 @@
   "name": "rm-pg",
   "displayName": "rm-pg",
   "description": "remote machine playground: code stays local, a remote VM (e.g. Vast) is only compute. Two-way Mutagen sync + tmux terminal over SSH.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "local",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "https://github.com/xlibraries/rm-pg" },
@@ -106,7 +106,8 @@
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p .",
-    "watch": "tsc -watch -p ."
+    "watch": "tsc -watch -p .",
+    "package:mac": "npx @vscode/vsce package --target darwin-arm64 --out rmpg-darwin-arm64.vsix"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",

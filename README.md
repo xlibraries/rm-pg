@@ -19,10 +19,10 @@ Code, git, Claude sessions and memory stay on your Mac. The remote machine (Vast
 
 ### From a release (Apple Silicon Mac)
 
-Download `rm-pg-<version>.vsix` from the repo's Releases page (bundles the Mutagen fork; no Go or Node needed):
+Download `rmpg-darwin-arm64.vsix` from the [latest release](https://github.com/xlibraries/rm-pg/releases/latest/download/rmpg-darwin-arm64.vsix) (bundles the Mutagen fork; no Go or Node needed):
 
 ```sh
-code --install-extension rm-pg-0.1.0.vsix
+code --install-extension rmpg-darwin-arm64.vsix
 ```
 
 Reload VS Code, then `Cmd+Shift+P` → **rm-pg: Install CLI (rmpg)** (it also offers this once on first start). It links `~/.local/bin/rmpg` to the extension's script, asks before replacing anything that isn't its own, and re-links after extension updates. Skip the source install below. Don't use both: they share the extension id.
