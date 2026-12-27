@@ -49,6 +49,18 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 
 Reload VS Code: `Cmd+Shift+P` → **Developer: Reload Window**.
 
+### Tab completion (optional)
+
+Add to `~/.zshrc` after `compinit` (oh-my-zsh runs it for you), then open a new terminal:
+
+```sh
+eval "$(rmpg completion zsh)"
+```
+
+Bash: `eval "$(rmpg completion bash)"` in `~/.bashrc`. Completes subcommands, `@NAME` machines, and `rmpg log` names; after `rmpg run`/`bg` it completes like a normal command line.
+
+`rmpg log` names come from a local cache (`.rmpg/<machine>.logs`): `rmpg bg` adds each job, and a background ssh refreshes it from the box when it is over a minute old, so TAB never waits on the network.
+
 ### Fixing a bad earlier install
 
 If a link points to the wrong place (check with `ls -l` below), remove only the link and redo it from `rm-pg/`:
@@ -119,6 +131,7 @@ per GPU utilization, VRAM, power, temperature, SM clock (`nvidia-smi`); CPU % of
 | `rmpg sh` | Attach the project's tmux session |
 | `rmpg sync` | Wait until both sides are identical |
 | `rmpg status` | Mutagen status |
+| `rmpg completion zsh\|bash` | Print the tab-completion script (see Install) |
 
 **Settings** (VS Code)
 

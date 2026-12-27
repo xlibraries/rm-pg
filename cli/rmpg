@@ -11,10 +11,97 @@ rmpg [@NAME] sh           attach the connection's tmux session
 rmpg [@NAME] sync         block until local and remote are identical
 rmpg [@NAME] status       mutagen sync status
 rmpg ls                   machines connected to this folder
+rmpg completion zsh|bash  print tab completion; add  eval "$(rmpg completion zsh)"  to ~/.zshrc (after compinit)
 @NAME picks the machine; needed only when the folder is connected to several.
 EOF
 }
-case ${1:-} in "" | help | -h | --help) usage; exit 0 ;; esac
+
+# Tab completion. Dynamic parts come from `rmpg __complete machines|logs`, so the scripts never
+# duplicate how connections are found; stderr is dropped so outside a connected folder TAB just offers nothing.
+completion_script() {
+  case $1 in
+    zsh)
+      cat <<'EOF'
+_rmpg() {
+  local -a subs at
+  subs=(
+    'run:sync, run CMD on the box, stream output'
+    'bg:sync, run CMD in a tmux window on the box'
+    'log:show a bg log'
+    'sh:attach the tmux session'
+    'sync:wait until Mac and box match'
+    'status:mutagen sync status'
+    'ls:machines connected to this folder'
+    'completion:print the completion script'
+    'help:usage'
+  )
+  if [[ $words[2] == @* ]]; then
+    if (( CURRENT == 2 )); then
+      compadd -- ${(f)"$(rmpg __complete machines 2>/dev/null)"}
+      return
+    fi
+    at=($words[2])
+    words=($words[1] "${(@)words[3,-1]}")
+    (( CURRENT-- ))
+  fi
+  if (( CURRENT == 2 )); then
+    _describe -t commands 'rmpg command' subs
+    return
+  fi
+  case $words[2] in
+    run|bg)
+      words=("${(@)words[3,-1]}")
+      (( CURRENT -= 2 ))
+      _normal
+      ;;
+    log) (( CURRENT == 3 )) && compadd -- ${(f)"$(rmpg $at __complete logs 2>/dev/null)"} ;;
+    completion) (( CURRENT == 3 )) && compadd zsh bash ;;
+  esac
+}
+compdef _rmpg rmpg
+EOF
+      ;;
+    bash)
+      cat <<'EOF'
+_rmpg() {
+  local cur i=1 at=
+  # Words rebuilt from the line: bash may split "@name" at "@" (COMP_WORDBREAKS).
+  local -a w
+  read -ra w <<<"${COMP_LINE:0:COMP_POINT}"
+  [[ ${COMP_LINE:0:COMP_POINT} == *' ' ]] && w+=('')
+  local n=$((${#w[@]} - 1))
+  cur=${w[n]}
+  if [[ ${w[1]-} == @* ]]; then
+    if ((n == 1)); then
+      COMPREPLY=($(compgen -W "$(rmpg __complete machines 2>/dev/null)" -- "$cur"))
+      [[ $COMP_WORDBREAKS == *@* ]] && COMPREPLY=("${COMPREPLY[@]#@}")
+      return
+    fi
+    at=${w[1]}
+    i=2
+  fi
+  if ((n == i)); then
+    COMPREPLY=($(compgen -W "run bg log sh sync status ls completion help" -- "$cur"))
+    return
+  fi
+  case ${w[i]} in
+    run | bg) ((n == i + 1)) && COMPREPLY=($(compgen -c -- "$cur")) ;; # later words: filenames (-o default)
+    log) ((n == i + 1)) && COMPREPLY=($(compgen -W "$(rmpg $at __complete logs 2>/dev/null)" -- "$cur")) ;;
+    completion) ((n == i + 1)) && COMPREPLY=($(compgen -W "zsh bash" -- "$cur")) ;;
+  esac
+  return 0
+}
+complete -o default -F _rmpg rmpg
+EOF
+      ;;
+    *) echo "usage: rmpg completion zsh|bash" >&2; exit 2 ;;
+  esac
+}
+
+case ${1:-} in
+  "" | help | -h | --help) usage; exit 0 ;;
+  completion) completion_script "${2:-}"; exit 0 ;;
+esac
 
 # Bundled fork by default (resolves through the PATH symlink); RMPG_MUTAGEN overrides.
 mgdir=$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../third-party/mutagen
@@ -65,6 +152,10 @@ if [[ $sub == ls ]]; then
       printf '@%s\t%s@%s:%s\t%s · %s\n' "$(conn_name "$f")" "$RMPG_USER" "$RMPG_HOST" "$RMPG_PORT" "${RMPG_FOLLOW:-any}" "${RMPG_DIRECTION:-two-way}"
     )
   done
+  exit 0
+fi
+if [[ $sub == __complete && ${1:-} == machines ]]; then
+  for f in "${envs[@]}"; do echo "@$(conn_name "$f")"; done
   exit 0
 fi
 
@@ -163,7 +254,36 @@ flush() {
     { echo "rmpg: sync flush failed; refusing to run against stale code (see: rmpg @$RMPG_MACHINE status)" >&2; exit 3; }
 }
 
+# Log names for `rmpg log <TAB>`, newest first. TAB must never wait on the network (one ssh to a Vast box
+# measured ~6 s), so names come from $root/.rmpg/$RMPG_MACHINE.logs (oldest first): `rmpg bg` appends to
+# it, and a detached ssh rewrites it from the box's /tmp/rmpg when it is over a minute old
+# (stale-while-revalidate). One refresh at a time (mkdir lock, stale after 2 min); a failed one keeps the cache.
+complete_logs() {
+  local cache=$root/.rmpg/$RMPG_MACHINE.logs
+  [[ -d $root/.rmpg ]] || return 0
+  if [[ -n $(find "$cache.lock" -maxdepth 0 -mmin +2 2>/dev/null) ]]; then rmdir "$cache.lock" 2>/dev/null || true; fi
+  if [[ ! -f $cache || -n $(find "$cache" -mmin +1 2>/dev/null) ]] && mkdir "$cache.lock" 2>/dev/null; then
+    (
+      trap 'rmdir "$cache.lock" 2>/dev/null' EXIT
+      if names=$("${ssh_[@]}" -n -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
+        "$dest" 'ls -tr /tmp/rmpg 2>/dev/null; true'); then
+        printf '%s\n' "$names" | sed -n 's/^\([A-Za-z0-9._-]\{1,\}\)\.log$/\1/p' >"$cache.tmp" && mv "$cache.tmp" "$cache"
+      fi
+    ) </dev/null >/dev/null 2>&1 &
+  fi
+  # Allow-list again on read: names come from the box, and bash's `compgen -W` expands $(...) in them.
+  if [[ -f $cache ]]; then
+    awk '{ a[NR] = $0 } END { for (i = NR; i > 0 && n < 50; i--) if (a[i] ~ /^[A-Za-z0-9._-]+$/ && !seen[a[i]]++) { print a[i]; n++ } }' "$cache"
+  fi
+}
+
 case $sub in
+  __complete)
+    case ${1:-} in
+      logs) complete_logs ;;
+      *) exit 2 ;;
+    esac
+    ;;
   run)
     [[ $# -gt 0 ]] || { usage >&2; exit 2; }
     flush
@@ -176,6 +296,7 @@ case $sub in
     log=/tmp/rmpg/$name.log
     inner="set -o pipefail; cd $(printf %q "$dir") && { $*; } 2>&1 | tee $log; echo \"[rmpg exit \${PIPESTATUS[0]}]\" | tee -a $log; exec bash"
     "${ssh_[@]}" "$dest" "mkdir -p /tmp/rmpg && { tmux has-session -t $RMPG_SESSION 2>/dev/null || tmux new -d -s $RMPG_SESSION -c $(printf %q "$RMPG_DIR"); } && tmux new-window -d -t $RMPG_SESSION: -n $name $(printf %q "bash -lc $(printf %q "$inner")")"
+    if [[ -d $root/.rmpg ]]; then echo "$name" >>"$root/.rmpg/$RMPG_MACHINE.logs"; fi # for `rmpg log <TAB>`
     echo "started tmux window $name on @$RMPG_MACHINE; output: rmpg @$RMPG_MACHINE log $name"
     ;;
   log)
