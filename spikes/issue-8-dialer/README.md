@@ -12,7 +12,7 @@ Mac ──POST /dial (token, Mac only)──▶ Worker ──▶ Durable Object 
 
 ## Steps
 
-1. **R2 (you):** bucket `rmpg-spike`, one test object `spike/10g.bin` (10 GB of random bytes). Upload from the Mac with your own tooling; your R2 keys stay on the Mac.
+1. **R2 (you):** bucket `rmpg-spike`, one test object `spike/256m.bin` (256 MiB of random bytes; wrangler uploads up to ~300 MB). The receiver cycles through it (`--wrap`) to pull 10 GB: that measures the dialer's connection, which is the question; repeated reads may hit Cloudflare's cache, so R2's cold-read speed is not measured here.
 2. **Worker (you):** Workers Paid plan (CPU budget; the free plan allows 10 ms per request).
    ```sh
    cd spikes/issue-8-dialer/worker
@@ -24,7 +24,7 @@ Mac ──POST /dial (token, Mac only)──▶ Worker ──▶ Durable Object 
 3. **Box port:** a container port that Vast maps to the outside and nothing listens on. Each box's mapping is in its environment as `VAST_TCP_PORT_<container port>=<external port>`.
 4. **Run (Claude, via rmpg):** start the receiver on the box, then trigger from the Mac:
    ```sh
-   rmpg @rmpg-test0 bg 'python3 spikes/issue-8-dialer/box/receiver.py --port 9000 --key spike/10g.bin --total 10G --chunk 64M --probe-refusal'
+   rmpg @rmpg-test0 bg 'python3 spikes/issue-8-dialer/box/receiver.py --port 9000 --key spike/256m.bin --wrap 256M --total 10G --chunk 64M --probe-refusal'
    curl -X POST https://rmpg-dialer-spike.<account>.workers.dev/dial \
      -H "Authorization: Bearer $RMPG_SPIKE_TOKEN" \
      -d '{"host":"<box public IP>","port":<external port>,"run":"t1"}'

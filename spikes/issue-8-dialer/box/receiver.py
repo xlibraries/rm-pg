@@ -33,8 +33,9 @@ def main() -> int:
     ap.add_argument("--total", default="1G", help="bytes to fetch (K/M/G/T suffix)")
     ap.add_argument("--chunk", default="64M", help="bytes per request")
     ap.add_argument("--probe-refusal", action="store_true", help="also ask for a key outside the allow-list")
+    ap.add_argument("--wrap", default="0", help="object size: cycle through it to fetch more than it holds (0 = off)")
     args = ap.parse_args()
-    total, chunk = size(args.total), size(args.chunk)
+    total, chunk, wrap = size(args.total), size(args.chunk), size(args.wrap)
 
     srv = socket.create_server(("0.0.0.0", args.port))
     print(f"waiting for the dialer on :{args.port} ...", file=sys.stderr, flush=True)
@@ -54,6 +55,10 @@ def main() -> int:
     t0, got, offset, first_byte = time.time(), 0, 0, None
     while got < total:
         want = min(chunk, total - got)
+        if wrap:
+            if offset >= wrap:
+                offset = 0  # start over: measures the connection, not R2's cold reads
+            want = min(want, wrap - offset)
         w.write(f"R {args.key} {offset} {want}\n".encode())
         head = read_line(f)
         if not head.startswith("OK "):
