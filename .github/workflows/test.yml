@@ -21,6 +21,8 @@ jobs:
         run: for f in cli/rmpg tests/*.sh; do /bin/bash -n "$f" || exit 1; done
       - name: Completion tests # /bin/bash: 3.2 on macOS, like users' Macs
         run: /bin/bash tests/completion.sh
+      - name: ls / disconnect tests
+        run: /bin/bash tests/disconnect.sh
       - name: Log / follow / jobs tests
         run: /bin/bash tests/log.sh
       - uses: actions/setup-node@v4

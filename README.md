@@ -100,7 +100,7 @@ rmpg log -f                          # follow it live until it ends; exits with 
 rmpg jobs                            # bg jobs: running / exit code, last output, command
 ```
 
-6. Done → **rm-pg: Disconnect** (final sync, stop; files on the remote are left alone). Then destroy the instance on Vast.
+6. Done → **rm-pg: Disconnect** or `rmpg disconnect` (final sync, stop; files on the remote are left alone). Then destroy the instance on Vast. Already destroyed it? `rmpg disconnect --force` skips the final sync that can no longer run.
 7. New instance or different folder → **rm-pg: Connect** again: pick a folder, then a machine from the list (saved + last 4) or **New SSH command…**. One sync per VS Code window: connecting a different folder stops the previous sync.
 
 Connect writes `.rmpg.env` (host/port) into the synced folder; `rmpg` finds it from that folder or any subfolder. Add it to that folder's `.gitignore`.
@@ -138,6 +138,10 @@ per GPU utilization, VRAM, power, temperature, SM clock (`nvidia-smi`); CPU % of
 | `rmpg sh` | Attach the project's tmux session |
 | `rmpg sync` | Wait until both sides are identical |
 | `rmpg status` | Mutagen status |
+| `rmpg ls` | Machines connected to this folder: host, mode, live sync state (watching / paused / waiting / N conflicts / error / no sync session) |
+| `rmpg disconnect` | Like the sidebar's Disconnect: final sync (code, then outputs), stop the syncs, delete the connection file; files on the box stay. Refuses (exit 3) when the final sync can't run (box unreachable, timed out after `RMPG_DISCONNECT_TIMEOUT` s, default 300; waiting on a checkout) |
+| `rmpg disconnect --force` | Disconnect even so; box-side changes since the last sync don't reach the Mac |
+| `rmpg disconnect --all` | Every machine connected to this folder; carries on past refusals, exit 3 if any |
 | `rmpg completion zsh\|bash` | Print the tab-completion script (see Install) |
 
 **Settings** (VS Code)
@@ -212,6 +216,7 @@ third-party/mutagen/build/mutagen daemon stop
 ```sh
 bash tests/completion.sh   # tab completion (bash, zsh logic, real zsh TAB, log-name cache); offline, ~15 s
 bash tests/log.sh          # log, log -f (streaming, ssh drop + resume, kill), jobs; fake ssh/tmux, ~25 s
+bash tests/disconnect.sh   # ls states, disconnect (refusals, --force, timeout, outputs, --all); fake mutagen, ~5 s
 ```
 
 CI (`.github/workflows/test.yml`) runs both on macOS (system bash 3.2) and Ubuntu for every pull request.
