@@ -4,9 +4,10 @@
 #   bash experiments.sh URL BOX_HOST BOX_PORT
 # Each "dial" experiment fires N parallel triggers: N independent Durable Objects, each dialing the box.
 # Results: one line per Durable Object in .tmp/results-<time>.tsv (label <TAB> JSON from the dialer).
+#   bash experiments.sh URL BOX_HOST BOX_PORT scale   # second set: synthetic re-check, 32 and 64 parallel
 set -u
-[ $# -eq 3 ] || { echo "usage: bash experiments.sh URL BOX_HOST BOX_PORT" >&2; exit 2; }
-url=$1 host=$2 port=$3
+[ $# -eq 3 ] || [ $# -eq 4 ] || { echo "usage: bash experiments.sh URL BOX_HOST BOX_PORT [scale]" >&2; exit 2; }
+url=$1 host=$2 port=$3 set=${4:-base}
 [ -n "${RMPG_SPIKE_TOKEN:-}" ] || { echo "RMPG_SPIKE_TOKEN is not set: use the terminal where you set the Worker secret" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$here/.tmp"
@@ -40,14 +41,21 @@ bench() { # LABEL N [HINT]: R2 read ceiling inside Cloudflare, no box involved
   wait
 }
 
-dial s1 synthetic 1
-dial s4 synthetic 4
-dial s16 synthetic 16
-dial r1 r2 1
-dial r4 r2 4
-dial r16 r2 16
-dial s1-apac synthetic 1 apac
-dial r4-apac r2 4 apac
-bench b1 1
-bench b4 4
+if [ "$set" = scale ]; then
+  dial s1 synthetic 1
+  dial s4 synthetic 4
+  dial r32 r2 32
+  dial r64 r2 64
+else
+  dial s1 synthetic 1
+  dial s4 synthetic 4
+  dial s16 synthetic 16
+  dial r1 r2 1
+  dial r4 r2 4
+  dial r16 r2 16
+  dial s1-apac synthetic 1 apac
+  dial r4-apac r2 4 apac
+  bench b1 1
+  bench b4 4
+fi
 echo "done: $out" >&2

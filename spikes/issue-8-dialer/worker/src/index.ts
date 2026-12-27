@@ -88,7 +88,7 @@ export class Dialer extends DurableObject<Env> {
     const reader = socket.readable.getReader();
     let writer = socket.writable.getWriter();
     const enc = new TextEncoder();
-    const zeros = new Uint8Array(1 << 20);
+    const CHUNK = 1 << 20;
     let buf = new Uint8Array(0);
     // Next "\n"-terminated line from the box, or null on EOF.
     const readLine = async (): Promise<string | null> => {
@@ -127,8 +127,10 @@ export class Dialer extends DurableObject<Env> {
         }
         if (mode === 'synthetic') {
           await writer.write(enc.encode(`OK ${length}\n`));
-          for (let left = length; left > 0; left -= zeros.length) {
-            await writer.write(left >= zeros.length ? zeros : zeros.subarray(0, left));
+          // A fresh buffer per write: run 1 reused one, and every synthetic session died mid-payload
+          // (the runtime may take ownership of a written buffer).
+          for (let left = length; left > 0; left -= CHUNK) {
+            await writer.write(new Uint8Array(Math.min(left, CHUNK)));
           }
           stats.requests++;
           stats.bytes += length;
