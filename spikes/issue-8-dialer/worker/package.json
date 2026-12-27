@@ -1,0 +1,13 @@
+{
+  "name": "rmpg-dialer-spike",
+  "private": true,
+  "description": "Spike for #8 proposal J; see ../README.md",
+  "scripts": {
+    "build": "wrangler deploy --dry-run --outdir .wrangler/dist",
+    "deploy": "wrangler deploy",
+    "check": "wrangler types && tsc -p ."
+  },
+  "devDependencies": {
+    "wrangler": "4.20.0"
+  }
+}
