@@ -1,0 +1,22 @@
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install zsh
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh
+      - name: Syntax
+        run: /bin/bash -n cli/rmpg && /bin/bash -n tests/completion.sh
+      - name: Completion tests # /bin/bash: 3.2 on macOS, like users' Macs
+        run: /bin/bash tests/completion.sh
