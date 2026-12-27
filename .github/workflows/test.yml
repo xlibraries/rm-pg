@@ -23,3 +23,8 @@ jobs:
         run: /bin/bash tests/completion.sh
       - name: Log / follow / jobs tests
         run: /bin/bash tests/log.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Compile + Install CLI tests
+        run: npm ci && npm run compile && node tests/cli-link.js

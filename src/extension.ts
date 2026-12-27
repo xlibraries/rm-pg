@@ -3,6 +3,7 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { linkState, onPath, placeLink, shouldRelinkOnStartup } from './cliLink';
 
 // One folder can sync with several machines. Each connection keeps two files in <folder>/.rmpg/:
 // <machine>.env (settings, sourced by cli/rmpg) and, when it follows a checkout, <machine>.heads
@@ -219,12 +220,70 @@ export function activate(ctx: vscode.ExtensionContext) {
     command('rmpg.disconnect', async (r?: Row) => disconnect((await pickConn(r)).box)),
     command('rmpg.syncNow', async (r?: Row) => syncNow((await pickConn(r)).box)),
     command('rmpg.follow', async (r?: Row) => followCurrent((await pickConn(r)).box)),
+    command('rmpg.installCli', () => installCli()),
   );
   startPolling();
+  checkCli().catch(e => e instanceof Cancelled || fail(e));
 }
 
 export function deactivate() {
   stopPolling();
+}
+
+// ---- rmpg CLI: ~/.local/bin/rmpg -> <extension>/cli/rmpg ----
+// A link, not a copy: the script and its bundled Mutagen update with the extension. No sudo.
+const cliSource = () => path.join(extDir, 'cli', 'rmpg');
+const cliDir = () => path.join(os.homedir(), '.local', 'bin');
+const cliLink = () => path.join(cliDir(), 'rmpg');
+const tilde = (p: string) => (p.startsWith(os.homedir()) ? '~' + p.slice(os.homedir().length) : p);
+
+// rm-pg: Install CLI. Asks before replacing anything that isn't ours; a real file is kept as .bak.
+async function installCli() {
+  const src = cliSource();
+  if (!fs.existsSync(src)) throw new Error(`rmpg script not found at ${src}; reinstall the extension`);
+  const link = cliLink();
+  const s = linkState(link, src);
+  if (s.kind === 'link' || s.kind === 'file') {
+    const what = s.kind === 'link' ? `points to ${tilde(s.target)}` : 'is a regular file (kept as a .bak copy)';
+    const ok = 'Replace';
+    const detail = `It ${what}. Replace it with a link to this extension's rmpg?`;
+    if ((await vscode.window.showWarningMessage(`rm-pg: ${tilde(link)} already exists`, { modal: true, detail }, ok)) !== ok) {
+      throw new Cancelled();
+    }
+  }
+  if (s.kind !== 'ours') {
+    const backup = placeLink(src, link);
+    out.appendLine(`linked ${link} -> ${src}${backup ? ` (old file kept as ${backup})` : ''}`);
+  }
+  await reportCli(s.kind === 'ours' ? 'is already installed' : 'installed');
+}
+
+async function reportCli(what: string) {
+  if (onPath(cliDir())) {
+    vscode.window.showInformationMessage(`rm-pg: rmpg ${what} at ${tilde(cliLink())}. Open a new terminal and run: rmpg help`);
+    return;
+  }
+  const line = 'export PATH="$HOME/.local/bin:$PATH"';
+  const copy = 'Copy line';
+  const msg = `rm-pg: rmpg ${what}, but ~/.local/bin is not on your PATH. Add this line to ~/.zshrc, then open a new terminal: ${line}`;
+  if ((await vscode.window.showWarningMessage(msg, copy)) === copy) await vscode.env.clipboard.writeText(line);
+}
+
+// On startup: re-point a link an extension update left behind (silently, logged), or offer the install once.
+async function checkCli() {
+  const src = cliSource();
+  if (!fs.existsSync(src)) return;
+  const s = linkState(cliLink(), src);
+  if (shouldRelinkOnStartup(s, path.dirname(extDir))) {
+    placeLink(src, cliLink());
+    out.appendLine(`re-linked ${cliLink()} -> ${src} (was ${'target' in s ? s.target : '?'})`);
+    return;
+  }
+  if (s.kind !== 'missing' || global.get('cliOffered')) return;
+  await global.update('cliOffered', true);
+  const install = 'Install';
+  const msg = 'rm-pg: install the rmpg command? Terminals and Claude use it to run jobs on the box (rmpg run / bg / log).';
+  if ((await vscode.window.showInformationMessage(msg, install, 'Not now')) === install) await installCli();
 }
 
 // Every failure gets a popup + the full log; nothing fails silently.
