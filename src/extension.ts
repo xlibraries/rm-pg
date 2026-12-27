@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { linkState, onPath, placeLink, shouldRelinkOnStartup } from './cliLink';
+import { isOwn, partition, pruneMadeHere } from './scope';
 
 // One folder can sync with several machines. Each connection keeps two files in <folder>/.rmpg/:
 // <machine>.env (settings, sourced by cli/rmpg) and, when it follows a checkout, <machine>.heads
@@ -46,6 +47,9 @@ let bar: vscode.StatusBarItem;
 let timer: NodeJS.Timeout | undefined;
 let extDir: string;
 let global: vscode.Memento;
+let wsState: vscode.Memento; // per window/workspace
+// Sessions this window connected (Connect can sync a folder that isn't open here); see scope.ts.
+const MADE_HERE = 'rmpg.madeHere';
 
 class Cancelled extends Error {}
 
@@ -128,6 +132,7 @@ interface Row {
   context?: string; // contextValue: inline buttons (package.json view/item/context)
   session?: string; // connection rows: the Mutagen session, passed to per-connection commands
   children?: Row[];
+  collapsed?: boolean; // with children: starts collapsed (VS Code keeps the user's choice per id)
 }
 interface Conn {
   box: Box;
@@ -140,7 +145,8 @@ interface Conn {
 }
 let view: vscode.TreeView<Row>;
 let rows: Row[] = [];
-let conns: Conn[] = [];
+let conns: Conn[] = []; // this window's: sidebar sections, status bar, stats, default for commands
+let others: Conn[] = []; // other folders' connections: one collapsed "Other folders" group
 let problems: Row[] = []; // sessions without settings, Mutagen down
 const rowsChanged = new vscode.EventEmitter<void>();
 const tree: vscode.TreeDataProvider<Row> = {
@@ -148,7 +154,12 @@ const tree: vscode.TreeDataProvider<Row> = {
   getChildren: r => (r ? r.children ?? [] : rows),
   getTreeItem: r =>
     Object.assign(
-      new vscode.TreeItem(r.label, r.children ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None),
+      new vscode.TreeItem(
+        r.label,
+        !r.children ? vscode.TreeItemCollapsibleState.None
+          : r.collapsed ? vscode.TreeItemCollapsibleState.Collapsed
+            : vscode.TreeItemCollapsibleState.Expanded,
+      ),
       {
         id: r.id, description: r.description, iconPath: new vscode.ThemeIcon(r.icon), tooltip: r.tooltip ?? r.description,
         command: r.command, contextValue: r.context,
@@ -157,12 +168,27 @@ const tree: vscode.TreeDataProvider<Row> = {
 };
 
 function render() {
+  const showOthers = others.length > 0 && cfg().get<boolean>('sidebar.otherFolders', true);
   rows = [
     ...problems,
+    ...(!conns.length && showOthers
+      ? [{ label: 'No connection for this window', icon: 'plug', description: 'click: Connect', command: { command: 'rmpg.connect', title: 'Connect' } }]
+      : []),
     ...conns.map(c => {
       const st = stats.get(statKey(c.box));
       return { ...c.header, children: [...c.rows, ...(st?.row ? [st.row] : [])] };
     }),
+    ...(showOthers
+      ? [{
+          label: 'Other folders',
+          description: `${others.length} connection${others.length > 1 ? 's' : ''} from other windows`,
+          icon: 'folder-library',
+          id: 'rmpg.others',
+          tooltip: 'Connections of folders not open in this window. Hide: setting rmpg.sidebar.otherFolders',
+          collapsed: true,
+          children: others.map(c => ({ ...c.header, description: `${path.basename(c.box.local)} · ${c.text}`, collapsed: true, children: c.rows })),
+        }]
+      : []),
   ];
   rowsChanged.fire();
   vscode.commands.executeCommand('setContext', 'rmpg.connected', conns.length > 0);
@@ -197,8 +223,14 @@ export function activate(ctx: vscode.ExtensionContext) {
     }
   }
   global = ctx.globalState;
+  wsState = ctx.workspaceState;
   view = vscode.window.createTreeView('rmpg.view', { treeDataProvider: tree });
   view.onDidChangeVisibility(e => e.visible && tick());
+  // What counts as this window's connections depends on its folders and one setting: re-scope on change.
+  ctx.subscriptions.push(
+    vscode.workspace.onDidChangeWorkspaceFolders(() => tick()),
+    vscode.workspace.onDidChangeConfiguration(e => e.affectsConfiguration('rmpg.sidebar.otherFolders') && render()),
+  );
   out = vscode.window.createOutputChannel('rm-pg');
   bar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   bar.command = 'rmpg.status';
@@ -580,15 +612,17 @@ function requireMachine(): Machine {
 }
 
 async function pickConn(r?: Row): Promise<Conn> {
-  if (r?.session) {
-    const c = conns.find(c => c.box.session === r.session);
+  if (r?.session) { // a row's button: any connection, also one under "Other folders"
+    const c = [...conns, ...others].find(c => c.box.session === r.session);
     if (!c) throw new Error(`connection ${r.session} is gone`);
     return c;
   }
-  if (!conns.length) throw new Error('not connected; run "rm-pg: Connect"');
-  if (conns.length === 1) return conns[0];
+  // Palette / title bar: this window's connections; only when it has none, the other folders' ones.
+  const list = conns.length ? conns : others;
+  if (!list.length) throw new Error('not connected; run "rm-pg: Connect"');
+  if (list.length === 1) return list[0];
   const pick = await vscode.window.showQuickPick(
-    conns.map(c => ({ label: `@${c.box.machine}`, description: `${c.box.host}:${c.box.port} · ${c.text}`, detail: c.box.local, c })),
+    list.map(c => ({ label: `@${c.box.machine}`, description: `${c.box.host}:${c.box.port} · ${c.text}`, detail: c.box.local, c })),
     { title: 'rm-pg: which connection?', ignoreFocusOut: true },
   );
   if (!pick) throw new Cancelled();
@@ -805,6 +839,7 @@ async function connect(machine?: Machine) {
         ]);
       }
       await remember(box);
+      await markMadeHere(box.session);
       // The session exists from here on: show it even if the initial sync below fails.
       tick();
 
@@ -1005,6 +1040,20 @@ async function flushWithProgress(p: vscode.Progress<{ message?: string }>, sessi
 
 // ---- Polling: one `mutagen sync list` for every connection on this Mac (any window, the CLI, older versions).
 
+// Symlinks resolved, so a workspace opened through a link still matches the synced folder (see scope.ts).
+function realPath(p: string): string {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+async function markMadeHere(session: string) {
+  const made = wsState.get<string[]>(MADE_HERE, []);
+  if (!made.includes(session)) await wsState.update(MADE_HERE, [...made, session]);
+}
+
 function startPolling() {
   stopPolling();
   tick();
@@ -1043,15 +1092,23 @@ async function tick() {
       }
       next.push(connRows(box, s, all.filter(o => o.labels?.['rmpg-out'] === s.name)));
     }
-    conns = next;
+    const ws = (vscode.workspace.workspaceFolders ?? []).map(f => realPath(f.uri.fsPath));
+    const made = wsState.get<string[]>(MADE_HERE, []);
+    const madeSet = new Set(made);
+    const split = partition(next, c => isOwn(realPath(c.box.local), c.box.session, ws, madeSet));
+    conns = split.own;
+    others = split.others;
     problems = probs;
+    const kept = pruneMadeHere(made, new Set(next.map(c => c.box.session)));
+    if (kept.length !== made.length) void wsState.update(MADE_HERE, kept);
   } catch (e) {
     conns = [];
+    others = [];
     problems = [{ label: 'sync status unavailable', icon: 'error', description: errMsg(e), tooltip: errMsg(e) }];
   } finally {
     ticking = false;
   }
-  setConnected(conns.map(c => machineKey(c.box)));
+  setConnected([...conns, ...others].map(c => machineKey(c.box))); // Machines view: connected anywhere
   syncStats();
   updateBar();
   render();

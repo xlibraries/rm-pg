@@ -109,6 +109,8 @@ Connect writes `.rmpg.env` (host/port) into the synced folder; `rmpg` finds it f
 
 **Sidebar** (rm-pg icon in the activity bar): live status, file being transferred, local folder (click: reveal in Finder), remote (click: open tmux terminal), conflicts/errors. Title-bar buttons: Connect, Open Terminal, Show Sync Status, Disconnect.
 
+Each window shows its own connections: the synced folder and a folder open in the window contain one another, or the connection was made from this window. Those get full sections, the status bar, GPU/CPU stats and the title-bar buttons. Connections of other folders sit collapsed under **Other folders** (their row buttons still work; no stats polling); `rmpg.sidebar.otherFolders: false` hides them.
+
 **Machines** (second sidebar section): the last 4 machines you connected to, plus any you saved with a name (kept until you forget them). Row buttons: ⏻ connect (asks for the folder, defaults to the one last synced with it), ✎ save with a name / rename (empty name = unsave), 🗑 forget. Stored per user in VS Code, shared by all windows; keyed by `user@host:port`, so a new Vast instance (new host/port) is a new machine.
 
 **Compute** (in the sidebar, refreshed every 5 s while it is open, over one reused ssh connection):
@@ -146,6 +148,7 @@ per GPU utilization, VRAM, power, temperature, SM clock (`nvidia-smi`); CPU % of
 | `rmpg.extraIgnores` | `[]` | Extra never-sync patterns (gitignore-like) |
 | `rmpg.outputs` | `[]` | Output folders, relative to the synced folder (e.g. `["exp/outputs"]`): box → Mac only, see below |
 | `rmpg.mutagenPath` | empty | Empty = `third-party/mutagen/build/mutagen`. CLI equivalent: `RMPG_MUTAGEN` env var |
+| `rmpg.sidebar.otherFolders` | `true` | Show other folders' connections, collapsed under "Other folders"; `false` hides them |
 
 **Outputs**: write run results (videos, renders) into a folder listed in `rmpg.outputs`. Each gets its own one-way-safe Mutagen session from the box to the Mac, and the main two-way sync skips it. Files show up on the Mac as they are written, everything in them syncs (the `.gitignore` is not applied, so `*.mp4` comes too), and nothing on the Mac is ever sent back. Why: the main sync lets the Mac win conflicts, so a copy taken while the box was still writing (half an mp4) could overwrite the finished file on the box. Deleting a file on the box deletes the Mac's copy too, unless it was changed on the Mac: a file edited on the Mac stays as edited (shown as a conflict), and files only on the Mac are never touched. The folders are created on both sides on Connect; `rmpg sync` and `rmpg status` include them.
 
