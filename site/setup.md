@@ -58,4 +58,4 @@ Run these from inside the connected folder:
 - `rmpg jobs`: lists background jobs and how they ended.
 - Run git on the Mac only; there is no `.git` on the box.
 
-Full docs: https://github.com/xlibraries/rm-pg#readme
+Full docs: https://xlibraries.github.io/rm-pg/docs/

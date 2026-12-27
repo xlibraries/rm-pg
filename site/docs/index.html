@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs · rmpg</title>
+<meta name="description" content="Install rmpg, connect a GPU box, run jobs.">
+<link rel="canonical" href="https://xlibraries.github.io/rm-pg/docs/">
+<meta name="theme-color" content="#07090a">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://xlibraries.github.io/rm-pg/docs/">
+<meta property="og:title" content="rmpg docs">
+<meta property="og:description" content="Install rmpg, connect a GPU box, run jobs.">
+<meta property="og:image" content="https://xlibraries.github.io/rm-pg/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#07090a;--bg2:#0b0e10;--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);
+  --text:#eef2f0;--soft:#bcc5c1;--muted:#808b87;--faint:#56615c;--mac:#6ee7d6;--box:#f5b347;
+  --sans:"Geist",ui-sans-serif,system-ui,-apple-system,sans-serif;
+  --mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);scroll-behavior:smooth;scroll-padding-top:84px}
+body{background:var(--bg);color:var(--text);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+code{font:.88em var(--mono);background:rgba(255,255,255,.06);border-radius:5px;padding:1px 5px}
+.nav{position:sticky;top:0;z-index:9;height:60px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(7,9,10,.8);border-bottom:1px solid var(--line)}
+.nav .in{max-width:1080px;margin:0 auto;padding:0 24px;height:100%;display:flex;align-items:center;gap:24px}
+.brand{display:flex;align-items:center;gap:10px;font:600 16px var(--sans);text-decoration:none}
+.brand svg{width:22px;height:22px;color:var(--mac)}
+.links{display:flex;gap:20px;font-size:14px;color:var(--muted)}
+.links a{text-decoration:none}.links a:hover,.links a[aria-current]{color:var(--text)}
+.btn{margin-left:auto;font:600 13.5px var(--sans);padding:8px 13px;border-radius:10px;background:var(--text);color:#06100e;text-decoration:none}
+@media(max-width:640px){.nav .in{padding:0 16px}.links{display:none}}
+.layout{max-width:1080px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:170px minmax(0,1fr);gap:56px}
+@media(max-width:860px){.layout{grid-template-columns:minmax(0,1fr);padding:0 16px}.toc{display:none}}
+.toc{position:sticky;top:96px;align-self:start;padding-top:44px}
+.toc a{display:block;padding:5px 10px;border-left:2px solid var(--line);font-size:14px;color:var(--muted);text-decoration:none}
+.toc a:hover{color:var(--text)}
+.toc a.on{color:var(--text);border-left-color:var(--mac)}
+main{min-width:0;max-width:720px;padding:44px 0 88px}
+h1{font:700 44px/1.05 var(--sans);letter-spacing:-.04em}
+.lead{color:var(--muted);margin-top:10px}
+section{padding-top:44px}
+h2{font:650 24px var(--sans);letter-spacing:-.02em;margin-bottom:12px}
+p,li{color:var(--soft)}
+b{color:var(--text);font-weight:600}
+ol,ul{padding-left:20px;display:grid;gap:8px}
+ol li::marker{color:var(--mac);font:600 14px var(--mono)}
+.pre{position:relative;margin:12px 0}
+pre{background:var(--bg2);border:1px solid var(--line2);border-radius:12px;padding:14px 16px;font:13px/1.75 var(--mono);color:var(--soft);overflow-x:auto}
+pre .c{color:var(--faint)}
+.copy{position:absolute;top:8px;right:8px;font:600 12px var(--sans);color:var(--soft);background:#161c1f;border:1px solid var(--line2);border-radius:7px;padding:4px 10px;cursor:pointer}
+.tbl{overflow-x:auto;border:1px solid var(--line2);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+td{padding:10px 14px;border-top:1px solid var(--line);color:var(--soft);vertical-align:top}
+tr:first-child td{border-top:0}
+td:first-child{color:var(--text);white-space:nowrap}
+.more{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="nav"><div class="in">
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="8" height="6" rx="1"/><path d="M1 12.5h10"/><rect x="14" y="13" width="8" height="8" rx="1"/><path d="M14 17h8"/><circle cx="16.5" cy="15" r="0.4" fill="currentColor"/><circle cx="16.5" cy="19" r="0.4" fill="currentColor"/><path d="M12 5h5a2 2 0 0 1 2 2v3"/><path d="M17.5 8.5L19 10l1.5-1.5"/><path d="M12 19H7a2 2 0 0 1-2-2v-3"/><path d="M6.5 15.5L5 14l-1.5 1.5"/></svg>rmpg</a>
+  <nav class="links" aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Docs</a><a href="https://github.com/xlibraries/rm-pg">GitHub</a></nav>
+  <a class="btn" href="https://github.com/xlibraries/rm-pg/releases/latest" data-goatcounter-click="docs-download">Download</a>
+</div></header>
+
+<div class="layout">
+  <nav class="toc" id="toc" aria-label="On this page">
+    <a href="#install">Install</a><a href="#use">Use</a><a href="#commands">Commands</a><a href="#sync">Sync</a><a href="#gotchas">Gotchas</a><a href="#trouble">Troubleshooting</a><a href="#uninstall">Uninstall</a>
+  </nav>
+  <main>
+    <h1>Docs</h1>
+    <p class="lead">Needs an Apple Silicon Mac, VS Code, and a GPU box with SSH + tmux.</p>
+
+    <section id="install">
+      <h2>Install</h2>
+      <div class="pre"><pre>curl -fsSL -o rmpg.vsix https://github.com/xlibraries/rm-pg/releases/latest/download/rmpg-darwin-arm64.vsix
+code --install-extension rmpg.vsix</pre></div>
+      <p>Reload VS Code, then run <b>rm-pg: Install CLI (rmpg)</b>.</p>
+      <p>Or let Claude Code do it:</p>
+      <div class="pre"><pre>claude "Set up rmpg by following https://xlibraries.github.io/rm-pg/setup.md"</pre></div>
+    </section>
+
+    <section id="use">
+      <h2>Use</h2>
+      <ol>
+        <li><b>rm-pg: Connect</b> → pick a folder → paste the box's SSH command.</li>
+        <li>Run on the GPU from the synced folder:
+          <div class="pre"><pre>rmpg run nvidia-smi          <span class="c"># foreground, real exit code</span>
+rmpg bg python train.py      <span class="c"># long job, survives disconnects</span>
+rmpg log -f                  <span class="c"># follow it; exits with the job's code</span></pre></div>
+        </li>
+        <li><b>rm-pg: Disconnect</b>, then destroy the box.</li>
+      </ol>
+    </section>
+
+    <section id="commands">
+      <h2>Commands</h2>
+      <div class="tbl"><table>
+        <tr><td><code>rmpg run CMD</code></td><td>Run on the box, stream output</td></tr>
+        <tr><td><code>rmpg bg CMD</code></td><td>Run in tmux; survives disconnects</td></tr>
+        <tr><td><code>rmpg log [-f] [NAME]</code></td><td>Show or follow a bg job's log</td></tr>
+        <tr><td><code>rmpg jobs</code></td><td>bg jobs and their exit codes</td></tr>
+        <tr><td><code>rmpg sh</code></td><td>Open the box's tmux session</td></tr>
+        <tr><td><code>rmpg sync</code></td><td>Wait until both sides match</td></tr>
+        <tr><td><code>rmpg ls</code></td><td>Machines on this folder</td></tr>
+        <tr><td><code>rmpg @NAME …</code></td><td>Target one machine</td></tr>
+      </table></div>
+    </section>
+
+    <section id="sync">
+      <h2>Sync</h2>
+      <ul>
+        <li>Two-way and live; the Mac wins conflicts. Deletes sync too.</li>
+        <li>Rules: <code>.rmpgignore</code> at the folder root (gitignore-style), else <code>.gitignore</code>. Reconnect after editing.</li>
+        <li>Never synced: <code>.git</code>, venvs, <code>node_modules</code>, <code>.env*</code>, keys.</li>
+        <li>Box → Mac only: list folders in <code>rmpg.outputs</code>.</li>
+      </ul>
+    </section>
+
+    <section id="gotchas">
+      <h2>Gotchas</h2>
+      <ul>
+        <li>Destroying the box loses the venv, job logs, and ignored folders not in <code>rmpg.outputs</code>.</li>
+        <li>No <code>.git</code> on the box: run git on the Mac.</li>
+        <li>Commit often: <code>rm -rf</code> on the box deletes on the Mac.</li>
+      </ul>
+    </section>
+
+    <section id="trouble">
+      <h2>Troubleshooting</h2>
+      <div class="tbl"><table>
+        <tr><td><code>rmpg: command not found</code></td><td>Run <b>rm-pg: Install CLI</b>; put <code>~/.local/bin</code> on PATH</td></tr>
+        <tr><td><code>Permission denied (publickey)</code></td><td><code>ssh-add ~/.ssh/id_ed25519</code>; add the key at your provider</td></tr>
+        <tr><td><code>HOST IDENTIFICATION HAS CHANGED</code></td><td><code>ssh-keygen -R '[HOST]:PORT'</code>, then Connect</td></tr>
+        <tr><td><code>tmux missing on remote</code></td><td>On the box: <code>apt-get install -y tmux</code></td></tr>
+        <tr><td>Red <code>sync down</code></td><td>Box stopped or network dropped: Connect again</td></tr>
+        <tr><td><code>rmpg run</code> can't find python</td><td>Put your exports in <code>~/.profile</code> on the box</td></tr>
+      </table></div>
+      <p style="margin-top:12px">Logs: View → Output → rm-pg. Still stuck? <a href="https://github.com/xlibraries/rm-pg/issues">Open an issue</a>.</p>
+    </section>
+
+    <section id="uninstall">
+      <h2>Uninstall</h2>
+      <div class="pre"><pre>code --uninstall-extension local.rm-pg
+rm ~/.local/bin/rmpg</pre></div>
+    </section>
+
+    <p class="more">Building from source, or need every setting? See the <a href="https://github.com/xlibraries/rm-pg#readme">README</a>.</p>
+  </main>
+</div>
+
+<script>
+(() => {
+  const $$ = s => [...document.querySelectorAll(s)];
+  $$('.pre').forEach(box => {
+    const b = document.createElement('button');
+    b.className = 'copy'; b.type = 'button'; b.textContent = 'Copy';
+    b.addEventListener('click', async () => {
+      const pre = box.querySelector('pre').cloneNode(true);
+      pre.querySelectorAll('.c').forEach(c => c.remove());
+      const text = pre.textContent.split('\n').map(l => l.trimEnd()).join('\n').trim();
+      try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { b.textContent = 'Select to copy'; }
+      setTimeout(() => { b.textContent = 'Copy'; }, 1500);
+    });
+    box.appendChild(b);
+  });
+  if (!('IntersectionObserver' in window)) return;
+  const links = new Map($$('#toc a').map(a => [a.hash.slice(1), a]));
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    links.forEach(a => a.classList.remove('on'));
+    links.get(e.target.id)?.classList.add('on');
+  }), { rootMargin: '-20% 0px -70% 0px' });
+  $$('main section').forEach(s => io.observe(s));
+})();
+</script>
+</body>
+</html>
