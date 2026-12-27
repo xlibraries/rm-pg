@@ -73,6 +73,11 @@
     "configuration": {
       "title": "rm-pg",
       "properties": {
+        "rmpg.sidebar.otherFolders": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show connections of folders not open in this window, collapsed under \"Other folders\" in the rm-pg sidebar. Off: this window shows only its own."
+        },
         "rmpg.remoteRoot": {
           "type": "string",
           "default": "/workspace",

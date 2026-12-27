@@ -26,5 +26,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Compile + Install CLI tests
-        run: npm ci && npm run compile && node tests/cli-link.js
+      - name: Compile + extension unit tests
+        run: npm ci && npm run compile && node tests/cli-link.js && node tests/scope.js
