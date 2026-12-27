@@ -330,7 +330,7 @@ done'
 # Everything runs in the background under `wait`: bash defers traps until a foreground command ends, so a
 # foreground ssh would make Ctrl-C/kill wait for the box; the EXIT trap kills ssh and the readers.
 follow_log() {
-  local pat=$1 path= off= hdr rc got backoff=1 last ssh_pid
+  local pat=$1 path= off= hdr rc got backoff=1 last ssh_pid rd_pid
   local hre='^rmpg-follow ([0-9]+) (.+)$' xre='^\[rmpg exit ([0-9]+)\]$'
   fl_tmp=$(mktemp -d "${TMPDIR:-/tmp}/rmpg-follow.XXXXXX")
   fl_pids=
@@ -344,8 +344,16 @@ follow_log() {
     fl_pids=$!
     tail -c 64 <"$fl_tmp/end" >"$fl_tmp/last" &
     fl_pids="$fl_pids $!"
-    { IFS= read -r hdr && printf '%s\n' "$hdr" >"$fl_tmp/hdr"; tee "$fl_tmp/count" "$fl_tmp/end"; } <"$fl_tmp/stream" &
-    fl_pids="$fl_pids $!"
+    # The reader opens both fifo writers itself (fds 3, 4) before reading: wc and tail always get a writer,
+    # and EOF when it exits, even if tee never runs (Linux CI: the box sent 0 bytes, tee never opened
+    # "end", and tail sat in open() forever).
+    {
+      exec 3>"$fl_tmp/count" 4>"$fl_tmp/end"
+      IFS= read -r hdr && printf '%s\n' "$hdr" >"$fl_tmp/hdr"
+      tee "$fl_tmp/count" "$fl_tmp/end"
+    } <"$fl_tmp/stream" &
+    rd_pid=$!
+    fl_pids="$fl_pids $rd_pid"
     "${ssh_[@]}" -n -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$dest" \
       "exec bash -c $(printf %q "$follow_remote") _ $lq $(printf %q "$pat") $(printf %q "$path") $(printf %q "$off")" \
       >"$fl_tmp/stream" &
@@ -354,6 +362,11 @@ follow_log() {
     set +e
     wait "$ssh_pid"
     rc=$?
+    wait "$rd_pid"
+    # Belt and braces: an O_RDWR open counts as a writer and never blocks, so a reader still stuck in
+    # open() is released, then sees EOF when we close it; a reader that already finished is unaffected.
+    exec 5<>"$fl_tmp/count" 6<>"$fl_tmp/end"
+    exec 5>&- 6>&-
     # shellcheck disable=SC2086
     wait $fl_pids 2>/dev/null
     set -e
