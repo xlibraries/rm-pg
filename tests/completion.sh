@@ -102,14 +102,18 @@ cat >"$tmp/tty.zsh" <<'EOF'
 # zsh -f tty.zsh REPO DIR LINE...  -> the command line after typing LINE and pressing TAB, one per LINE
 zmodload zsh/zpty || { print -u2 'no zsh/zpty'; exit 3 }
 repo=$1 dir=$2; shift 2
-zpty z 'TERM=xterm zsh -f -i'
+zpty z 'TERM=xterm COLUMNS=200 LINES=50 zsh -f -i'
+zpty -w z 'stty rows 50 cols 200' # a zpty starts at 0x0; a real size keeps completion listings deterministic
 zpty -w z 'PS1=; unsetopt beep; autoload -Uz compinit && compinit -u -D' # -D: no .zcompdump written
 zpty -w z "rmpg() { ${(q)repo}/cli/rmpg \"\$@\" }; eval \"\$(rmpg completion zsh)\""
-zpty -w z 'show() { zle -I; print -r -- "BUF<$BUFFER>"; BUFFER= }; zle -N show; bindkey "^T" show'
+# Widgets on ^X sequences, never ^T/^U: macOS's tty driver owns ^T (STATUS) and ^U (KILL), so one that
+# lands while zle isn't in raw mode is eaten by the kernel (the CI macOS flake: a "load: ... running" line).
+zpty -w z 'show() { zle -I; print -r -- "BUF<$BUFFER>"; BUFFER= }; zle -N show; bindkey "^Xs" show'
+zpty -w z 'clr() { BUFFER= }; zle -N clr; bindkey "^Xr" clr'
 zpty -w z "cd ${(q)dir}"
 out=
-await() { # up to 10 s for the literal $1 to appear in the output
-  local l deadline=$(( SECONDS + 10 ))
+await() { # up to 20 s for the literal $1 to appear in the output (CI Macs can be slow)
+  local l deadline=$(( SECONDS + 20 ))
   while (( SECONDS < deadline )); do
     while zpty -r -t z l; do out+=$l; done
     [[ $out == *"$1"* ]] && return 0
@@ -117,17 +121,24 @@ await() { # up to 10 s for the literal $1 to appear in the output
   done
   return 1
 }
+drain() { local l; sleep 0.3; while zpty -r -t z l; do :; done; }
+attempt() { # LINE -> prints the edited line; returns 1 on timeout
+  zpty -w -n z $'\x18r' # ^X r: start from an empty line, whatever an earlier case left
+  drain
+  out=
+  zpty -w -n z "$1"$'\t\x18s' # TAB, then ^X s = show the edited line
+  await 'BUF<' && await '>' || return 1
+  local l=${out##*BUF<}
+  print -r -- "${l%%>*}"
+}
 zpty -w z "print RE''ADY" # the echo shows RE''ADY; only the output has READY
 await READY || { print -u2 'interactive zsh did not start'; exit 3 }
 for line in "$@"; do
-  out=
-  zpty -w -n z "$line"$'\t\x14' # TAB, then Ctrl-T = show the edited line
-  if await 'BUF<' && await '>'; then
-    l=${out##*BUF<}
-    print -r -- "${l%%>*}"
-  else
-    print -r -- '(timeout)'
-  fi
+  attempt "$line" && continue
+  print -u2 "tty: '$line' timed out, retrying once; last pty output: ${(qqqq)out[-300,-1]}"
+  attempt "$line" && continue
+  print -u2 "tty: '$line' timed out again; last pty output: ${(qqqq)out[-300,-1]}"
+  print -r -- '(timeout)'
 done
 zpty -d z
 EOF
