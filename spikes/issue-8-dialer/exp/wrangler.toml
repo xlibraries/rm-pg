@@ -1,0 +1,25 @@
+# Experiment round 2 for #8 (E1/E2/E3), deployed as its own Worker so the original benchmark
+# (worker/, rmpg-dialer-spike) stays untouched. No secrets here: run, from ../worker,
+#   npx wrangler secret put TRIGGER_TOKEN --config ../exp/wrangler.toml
+name = "rmpg-dialer-exp"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+
+[[durable_objects.bindings]]
+name = "EXP"
+class_name = "Exp"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Exp"]
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "rmpg-spike"
+
+[vars]
+ALLOWED_PREFIX = "spike/"
+MAX_CHUNK = "268435456"
+
+[limits]
+cpu_ms = 300000
