@@ -4,8 +4,8 @@
   "description": "remote machine playground: code stays local, a remote VM (e.g. Vast) is only compute. Two-way Mutagen sync + tmux terminal over SSH.",
   "version": "0.1.0",
   "publisher": "local",
-  "license": "UNLICENSED",
-  "repository": { "type": "git", "url": "https://github.com/aman-agrawal-flam/rm-pg" },
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/xlibraries/rm-pg" },
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -23,7 +23,8 @@
       { "command": "rmpg.follow", "title": "rm-pg: Follow Current Checkout", "icon": "$(git-branch)" },
       { "command": "rmpg.connectMachine", "title": "rm-pg: Connect to This Machine", "icon": "$(plug)" },
       { "command": "rmpg.nameMachine", "title": "rm-pg: Save / Rename Machine…", "icon": "$(edit)" },
-      { "command": "rmpg.forgetMachine", "title": "rm-pg: Forget Machine", "icon": "$(trash)" }
+      { "command": "rmpg.forgetMachine", "title": "rm-pg: Forget Machine", "icon": "$(trash)" },
+      { "command": "rmpg.installCli", "title": "rm-pg: Install CLI (rmpg)", "icon": "$(terminal-bash)" }
     ],
     "viewsContainers": {
       "activitybar": [
@@ -39,7 +40,7 @@
     "viewsWelcome": [
       {
         "view": "rmpg.view",
-        "contents": "Not connected.\n[Connect](command:rmpg.connect)\nPick a folder to sync, then paste the SSH command from your Vast instance."
+        "contents": "Not connected.\n[Connect](command:rmpg.connect)\nPick a folder to sync, then paste the SSH command from your Vast instance.\n[Install CLI](command:rmpg.installCli)\nAdds the rmpg command (run / bg / log) for terminals and Claude."
       },
       {
         "view": "rmpg.machines",

@@ -23,23 +23,23 @@ Download `rm-pg-<version>.vsix` from the repo's Releases page (bundles the Mutag
 
 ```sh
 code --install-extension rm-pg-0.1.0.vsix
-mkdir -p ~/.local/bin && ln -sf ~/.vscode/extensions/local.rm-pg-0.1.0/cli/rmpg ~/.local/bin/rmpg
 ```
 
-Reload VS Code. Skip the source install below. Don't use both: they share the extension id.
+Reload VS Code, then `Cmd+Shift+P` → **rm-pg: Install CLI (rmpg)** (it also offers this once on first start). It links `~/.local/bin/rmpg` to the extension's script, asks before replacing anything that isn't its own, and re-links after extension updates. Skip the source install below. Don't use both: they share the extension id.
 
 ### From source
 
 Run every line from the `rm-pg/` folder.
 
 ```sh
-git clone --recurse-submodules https://github.com/aman-agrawal-flam/rm-pg
+git clone --recurse-submodules https://github.com/xlibraries/rm-pg
 cd rm-pg
 (cd third-party/mutagen && go run scripts/build.go)   # parentheses = stay in rm-pg/
 npm install && npm run compile
 ln -s "$PWD" ~/.vscode/extensions/local.rm-pg-0.1.0
-mkdir -p ~/.local/bin && ln -s "$PWD/cli/rmpg" ~/.local/bin/rmpg
 ```
+
+Then, after the reload below, run **rm-pg: Install CLI (rmpg)** from `Cmd+Shift+P` to link `~/.local/bin/rmpg`.
 
 If `~/.local/bin` is not on PATH (`echo $PATH`):
 
@@ -75,12 +75,12 @@ rm ~/.local/bin/rmpg
 | Command | Expected |
 |---|---|
 | `ls -l ~/.vscode/extensions/local.rm-pg-0.1.0` | `-> …/rm-pg` (not `…/third-party/mutagen`) |
-| `ls -l ~/.local/bin/rmpg` | `-> …/rm-pg/cli/rmpg` |
+| `ls -l ~/.local/bin/rmpg` | `-> …/cli/rmpg` (run **rm-pg: Install CLI** if missing) |
 | `third-party/mutagen/build/mutagen version` | a version like `0.19.0-dev` |
 | `ls third-party/mutagen/build/mutagen-agents.tar.gz` | file exists |
 | `ls out/extension.js` | file exists |
 | `rmpg help` | usage text |
-| VS Code `Cmd+Shift+P` → type `rm-pg` | 4 commands listed |
+| VS Code `Cmd+Shift+P` → type `rm-pg` | rm-pg commands listed, incl. Install CLI |
 
 ## 4. Daily use
 
@@ -122,6 +122,7 @@ per GPU utilization, VRAM, power, temperature, SM clock (`nvidia-smi`); CPU % of
 | rm-pg: Open Terminal | Another terminal attached to the same tmux session |
 | rm-pg: Show Sync Status | Full Mutagen status in the Output panel (also: click status bar) |
 | rm-pg: Disconnect | Final sync, stop sync, forget the host |
+| rm-pg: Install CLI (rmpg) | Link `~/.local/bin/rmpg` to the extension's script. Asks before replacing a file or link that isn't rm-pg's (a real file is kept as `.bak-<time>`). On startup, a link left by an older rm-pg version is re-pointed automatically |
 
 **CLI** (`rmpg`, run inside a connected project)
 

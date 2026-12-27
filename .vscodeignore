@@ -1,5 +1,7 @@
 **
 !out/extension.js
+!out/cliLink.js
+!LICENSE
 !media/**
 !cli/rmpg
 !README.md
