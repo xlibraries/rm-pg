@@ -38,7 +38,7 @@ check() { # NAME WANT GOT
     fails=$((fails + 1))
   fi
 }
-SUBS='bg completion help log ls run sh status sync'
+SUBS='bg completion help jobs log ls run sh status sync'
 LOGS='rmpg-100000-1 rmpg-110000-2'
 
 # ---- bash
@@ -62,6 +62,8 @@ check 'bash: subcommand after @NAME' 'log' "$(comp 'rmpg @alpha lo')"
 check 'bash: completion shells' 'bash zsh' "$(comp 'rmpg completion ')"
 check 'bash: run CMD completes commands' 'bash' "$(comp 'rmpg run bas' | tr ' ' '\n' | grep -x bash)"
 check 'bash: log names (offline, cache)' "$LOGS" "$(comp 'rmpg @alpha log ')"
+check 'bash: log -<TAB> offers -f' '-f' "$(comp 'rmpg @alpha log -')"
+check 'bash: log names after -f' "$LOGS" "$(comp 'rmpg @alpha log -f ')"
 check 'bash: log with 2 machines, no @NAME' '' "$(comp 'rmpg log ')"
 cd / || exit 1 # anywhere under rm-pg finds rm-pg's own connection; "/" has none (nothing is written)
 check 'bash: outside a connected folder' '' "$(comp 'rmpg @')"
@@ -86,8 +88,8 @@ for line in "$@"; do
   print -r -- "${(j: :)${(@o)got}}" # (@): keep it an array inside quotes, or (o) sorts one joined string
 done
 EOF
-zcases=('rmpg ' 'rmpg @' 'rmpg @alpha ' 'rmpg @alpha log ' 'rmpg run python ' 'rmpg @beta bg pyth' 'rmpg completion ')
-zwant=("$SUBS" '@alpha @beta' "$SUBS" "$LOGS" 'normal[python,]@2' 'normal[pyth]@1' 'bash zsh')
+zcases=('rmpg ' 'rmpg @' 'rmpg @alpha ' 'rmpg @alpha log ' 'rmpg @alpha log -f ' 'rmpg run python ' 'rmpg @beta bg pyth' 'rmpg completion ')
+zwant=("$SUBS" '@alpha @beta' "$SUBS" "$LOGS" "$LOGS" 'normal[python,]@2' 'normal[pyth]@1' 'bash zsh')
 cd "$proj/sub" || exit 1
 i=0
 while IFS= read -r got; do
@@ -142,8 +144,8 @@ for line in "$@"; do
 done
 zpty -d z
 EOF
-tcases=('rmpg comp' 'rmpg @al' 'rmpg @alpha lo' 'rmpg bg python tra' 'rmpg @alpha log rmpg-11')
-twant=('rmpg completion ' 'rmpg @alpha ' 'rmpg @alpha log ' 'rmpg bg python train.py ' 'rmpg @alpha log rmpg-110000-2 ')
+tcases=('rmpg comp' 'rmpg @al' 'rmpg @alpha lo' 'rmpg bg python tra' 'rmpg @alpha log rmpg-11' 'rmpg @alpha log -' 'rmpg @alpha log -f rmpg-10' 'rmpg jo')
+twant=('rmpg completion ' 'rmpg @alpha ' 'rmpg @alpha log ' 'rmpg bg python train.py ' 'rmpg @alpha log rmpg-110000-2 ' 'rmpg @alpha log -f ' 'rmpg @alpha log -f rmpg-100000-1 ' 'rmpg jobs ')
 i=0
 while IFS= read -r got; do
   check "zsh TAB: '${tcases[i]}'" "${twant[i]}" "$got"

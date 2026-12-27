@@ -96,6 +96,8 @@ rmpg run nvidia-smi                  # foreground; exit code passes through
 rmpg run python train.py --lr 1e-3
 rmpg bg python train.py              # long job in a tmux window, survives disconnects
 rmpg log                             # last 200 lines of newest bg job
+rmpg log -f                          # follow it live until it ends; exits with the job's exit code
+rmpg jobs                            # bg jobs: running / exit code, last output, command
 ```
 
 6. Done → **rm-pg: Disconnect** (final sync, stop; files on the remote are left alone). Then destroy the instance on Vast.
@@ -127,7 +129,9 @@ per GPU utilization, VRAM, power, temperature, SM clock (`nvidia-smi`); CPU % of
 |---|---|
 | `rmpg run CMD…` | Sync, run CMD in the matching dir on the remote, stream output |
 | `rmpg bg CMD…` | Sync, run CMD in a new tmux window; log in `/tmp/rmpg/` on the remote |
-| `rmpg log [NAME]` | Tail a bg log (default: newest) |
+| `rmpg log [NAME]` | Last 200 lines of a bg log (default: newest) |
+| `rmpg log -f [NAME]` | Follow it live (raw bytes: progress bars work) until the job ends, then exit with its exit code. A dropped ssh reconnects and resumes at the exact byte. Own errors: 3 no such log, 4 log deleted, 5 job ended without an exit code |
+| `rmpg jobs` | Newest 20 bg jobs: running / exit code / gone, age of last output, command |
 | `rmpg sh` | Attach the project's tmux session |
 | `rmpg sync` | Wait until both sides are identical |
 | `rmpg status` | Mutagen status |
@@ -194,6 +198,7 @@ third-party/mutagen/build/mutagen daemon stop
 
 ```sh
 bash tests/completion.sh   # tab completion (bash, zsh logic, real zsh TAB, log-name cache); offline, ~15 s
+bash tests/log.sh          # log, log -f (streaming, ssh drop + resume, kill), jobs; fake ssh/tmux, ~25 s
 ```
 
-CI (`.github/workflows/test.yml`) runs it on macOS (system bash 3.2) and Ubuntu for every pull request.
+CI (`.github/workflows/test.yml`) runs both on macOS (system bash 3.2) and Ubuntu for every pull request.

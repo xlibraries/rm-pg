@@ -7,6 +7,8 @@ usage() {
 rmpg [@NAME] run CMD...   sync, run CMD on the remote in the matching dir; streams output, returns its exit code
 rmpg [@NAME] bg CMD...    sync, run CMD in a new tmux window (survives disconnects); prints its log name
 rmpg [@NAME] log [LOG]    last 200 lines of a bg log (default: newest)
+rmpg [@NAME] log -f [LOG] follow it live until its job ends, then exit with the job's exit code; survives ssh drops
+rmpg [@NAME] jobs         bg jobs on the box: state / exit code, last output, command
 rmpg [@NAME] sh           attach the connection's tmux session
 rmpg [@NAME] sync         block until local and remote are identical
 rmpg [@NAME] status       mutagen sync status
@@ -27,7 +29,8 @@ _rmpg() {
   subs=(
     'run:sync, run CMD on the box, stream output'
     'bg:sync, run CMD in a tmux window on the box'
-    'log:show a bg log'
+    'log:show a bg log (-f: follow until the job ends)'
+    'jobs:bg jobs: state, exit code, last output, command'
     'sh:attach the tmux session'
     'sync:wait until Mac and box match'
     'status:mutagen sync status'
@@ -54,7 +57,11 @@ _rmpg() {
       (( CURRENT -= 2 ))
       _normal
       ;;
-    log) (( CURRENT == 3 )) && compadd -- ${(f)"$(rmpg $at __complete logs 2>/dev/null)"} ;;
+    log)
+      if [[ $PREFIX == -* ]]; then compadd -- -f
+      else compadd -- ${(f)"$(rmpg $at __complete logs 2>/dev/null)"}
+      fi
+      ;;
     completion) (( CURRENT == 3 )) && compadd zsh bash ;;
   esac
 }
@@ -81,12 +88,16 @@ _rmpg() {
     i=2
   fi
   if ((n == i)); then
-    COMPREPLY=($(compgen -W "run bg log sh sync status ls completion help" -- "$cur"))
+    COMPREPLY=($(compgen -W "run bg log jobs sh sync status ls completion help" -- "$cur"))
     return
   fi
   case ${w[i]} in
     run | bg) ((n == i + 1)) && COMPREPLY=($(compgen -c -- "$cur")) ;; # later words: filenames (-o default)
-    log) ((n == i + 1)) && COMPREPLY=($(compgen -W "$(rmpg $at __complete logs 2>/dev/null)" -- "$cur")) ;;
+    log)
+      if [[ $cur == -* ]]; then COMPREPLY=($(compgen -W "-f" -- "$cur"))
+      else COMPREPLY=($(compgen -W "$(rmpg $at __complete logs 2>/dev/null)" -- "$cur"))
+      fi
+      ;;
     completion) ((n == i + 1)) && COMPREPLY=($(compgen -W "zsh bash" -- "$cur")) ;;
   esac
   return 0
@@ -185,6 +196,8 @@ dir=$RMPG_DIR${PWD#"$root"} # same subdirectory on the remote
 # run/bg set pipefail: "cmd | tee log" must report cmd's failure, not tee's success.
 ssh_=(ssh -p "$RMPG_PORT" -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR) # ERROR: no Vast banner, real errors still shown
 dest=$RMPG_USER@$RMPG_HOST
+logdir=${RMPG_REMOTE_LOGDIR:-/tmp/rmpg} # bg logs on the box; tests point it at a local dir
+lq=$(printf %q "$logdir")
 
 # Go template over pkg/api/models/synchronization.Session: phase + file progress, no jq needed.
 progress_tpl='{{range .}}{{.Status.Description}}{{with .Beta.EndpointState}}{{with .StagingProgress}}: uploading {{.ReceivedFiles}}/{{.ExpectedFiles}} files{{end}}{{end}}{{with .Alpha.EndpointState}}{{with .StagingProgress}}: downloading {{.ReceivedFiles}}/{{.ExpectedFiles}} files{{end}}{{end}}{{end}}'
@@ -256,7 +269,7 @@ flush() {
 
 # Log names for `rmpg log <TAB>`, newest first. TAB must never wait on the network (one ssh to a Vast box
 # measured ~6 s), so names come from $root/.rmpg/$RMPG_MACHINE.logs (oldest first): `rmpg bg` appends to
-# it, and a detached ssh rewrites it from the box's /tmp/rmpg when it is over a minute old
+# it, and a detached ssh rewrites it from the box's $logdir when it is over a minute old
 # (stale-while-revalidate). One refresh at a time (mkdir lock, stale after 2 min); a failed one keeps the cache.
 complete_logs() {
   local cache=$root/.rmpg/$RMPG_MACHINE.logs
@@ -266,7 +279,7 @@ complete_logs() {
     (
       trap 'rmdir "$cache.lock" 2>/dev/null' EXIT
       if names=$("${ssh_[@]}" -n -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
-        "$dest" 'ls -tr /tmp/rmpg 2>/dev/null; true'); then
+        "$dest" "ls -tr $lq 2>/dev/null; true"); then
         printf '%s\n' "$names" | sed -n 's/^\([A-Za-z0-9._-]\{1,\}\)\.log$/\1/p' >"$cache.tmp" && mv "$cache.tmp" "$cache"
       fi
     ) </dev/null >/dev/null 2>&1 &
@@ -276,6 +289,128 @@ complete_logs() {
     awk '{ a[NR] = $0 } END { for (i = NR; i > 0 && n < 50; i--) if (a[i] ~ /^[A-Za-z0-9._-]+$/ && !seen[a[i]]++) { print a[i]; n++ } }' "$cache"
   fi
 }
+
+# Box side of `rmpg log -f` (bash -c; args LOGDIR PATTERN PATH OFFSET). Prints "rmpg-follow OFFSET PATH",
+# then the log's raw bytes from OFFSET (so \r progress bars stay intact), polling every 0.5 s, and exits 0
+# once the job's "[rmpg exit N]" line has been sent. First connect (PATH, OFFSET empty): newest log
+# matching PATTERN, from its last 200 lines. Stops when the ssh session is gone ($PPID = sshd).
+# Exits 3: no such log, 4: log deleted, 5: job ended without an exit line (killed / window closed).
+follow_remote='
+d=$1 pat=$2 f=$3 off=$4
+if [ -z "$f" ]; then
+  f=$(ls -t "$d"/$pat.log 2>/dev/null | head -n 1)
+  [ -n "$f" ] || { echo "rmpg: no bg log matching $pat in $d" >&2; exit 3; }
+fi
+gone() { echo "rmpg: $f is gone (box restarted?)" >&2; exit 4; }
+[ -f "$f" ] || gone
+[ -n "$off" ] || off=$(( $(wc -c <"$f") - $(tail -n 200 "$f" | wc -c) ))
+echo "rmpg-follow $off $f"
+name=$(basename "$f" .log)
+ended() { tail -n 1 "$f" | grep -q "^\[rmpg exit [0-9]*\]\$"; }
+while kill -0 $PPID 2>/dev/null; do
+  [ -f "$f" ] || gone
+  size=$(( $(wc -c <"$f") ))
+  if [ "$size" -gt "$off" ]; then tail -c +$((off + 1)) "$f" | head -c $((size - off)); off=$size; fi
+  if ended; then
+    [ "$(( $(wc -c <"$f") ))" -eq "$off" ] && exit 0
+    continue
+  fi
+  if ! tmux list-windows -a -F "#W" 2>/dev/null | grep -qx "$name"; then
+    sleep 1
+    ended || { echo "rmpg: $name ended without an exit line (killed, or its tmux window was closed)" >&2; exit 5; }
+    continue
+  fi
+  sleep 0.5
+done'
+
+# `rmpg log -f`: stream a bg log until its job ends, then exit with the job's exit code (like `wait`).
+# An ssh drop (exit 255) is retried with backoff and resumes at the exact byte: the box sends its start
+# offset in the header, and this side counts the bytes after it. tee keeps the stream raw; fifos feed
+# `wc -c` (bytes received) and `tail -c` (did the exit line arrive?), so nothing grows on disk.
+# Everything runs in the background under `wait`: bash defers traps until a foreground command ends, so a
+# foreground ssh would make Ctrl-C/kill wait for the box; the EXIT trap kills ssh and the readers.
+follow_log() {
+  local pat=$1 path= off= hdr rc got backoff=1 last ssh_pid rd_pid
+  local hre='^rmpg-follow ([0-9]+) (.+)$' xre='^\[rmpg exit ([0-9]+)\]$'
+  fl_tmp=$(mktemp -d "${TMPDIR:-/tmp}/rmpg-follow.XXXXXX")
+  fl_pids=
+  trap 'kill $fl_pids 2>/dev/null || true; rm -rf "$fl_tmp"' EXIT # || true: set -e would abort the trap (and the exit code)
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  mkfifo "$fl_tmp/stream" "$fl_tmp/count" "$fl_tmp/end"
+  while :; do
+    : >"$fl_tmp/hdr"
+    wc -c <"$fl_tmp/count" >"$fl_tmp/n" &
+    fl_pids=$!
+    tail -c 64 <"$fl_tmp/end" >"$fl_tmp/last" &
+    fl_pids="$fl_pids $!"
+    # The reader opens both fifo writers itself (fds 3, 4) before reading: wc and tail always get a writer,
+    # and EOF when it exits, even if tee never runs (Linux CI: the box sent 0 bytes, tee never opened
+    # "end", and tail sat in open() forever).
+    {
+      exec 3>"$fl_tmp/count" 4>"$fl_tmp/end"
+      IFS= read -r hdr && printf '%s\n' "$hdr" >"$fl_tmp/hdr"
+      tee "$fl_tmp/count" "$fl_tmp/end"
+    } <"$fl_tmp/stream" &
+    rd_pid=$!
+    fl_pids="$fl_pids $rd_pid"
+    "${ssh_[@]}" -n -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$dest" \
+      "exec bash -c $(printf %q "$follow_remote") _ $lq $(printf %q "$pat") $(printf %q "$path") $(printf %q "$off")" \
+      >"$fl_tmp/stream" &
+    ssh_pid=$!
+    fl_pids="$fl_pids $ssh_pid"
+    set +e
+    wait "$ssh_pid"
+    rc=$?
+    wait "$rd_pid"
+    # Belt and braces: an O_RDWR open counts as a writer and never blocks, so a reader still stuck in
+    # open() is released, then sees EOF when we close it; a reader that already finished is unaffected.
+    exec 5<>"$fl_tmp/count" 6<>"$fl_tmp/end"
+    exec 5>&- 6>&-
+    # shellcheck disable=SC2086
+    wait $fl_pids 2>/dev/null
+    set -e
+    fl_pids=
+    got=$(($(<"$fl_tmp/n")))
+    hdr=$(<"$fl_tmp/hdr")
+    if [[ $hdr =~ $hre ]]; then
+      off=$((BASH_REMATCH[1] + got))
+      path=${BASH_REMATCH[2]}
+      if ((got > 0)); then backoff=1; fi
+    fi
+    last=$(<"$fl_tmp/last")
+    last=${last##*$'\n'}
+    if [[ $last =~ $xre ]]; then exit "${BASH_REMATCH[1]}"; fi
+    case $rc in
+      0 | 255) ;;      # 255: ssh lost the connection; 0 without the exit line: the session closed under it
+      *) exit "$rc" ;; # 3/4/5 from the box (message already on stderr), or another failure: don't loop
+    esac
+    echo "rmpg: lost @$RMPG_MACHINE; reconnecting in ${backoff}s, resuming at byte $off (Ctrl-C stops)" >&2
+    sleep "$backoff"
+    backoff=$((backoff < 8 ? backoff * 2 : 15))
+  done
+}
+
+# Box side of `rmpg jobs` (bash -c; arg LOGDIR): the newest 20 bg jobs, their state, age of their last
+# output, and the command `rmpg bg` recorded next to the log.
+jobs_remote='
+d=$1
+files=$(ls -t "$d"/*.log 2>/dev/null | head -n 20)
+[ -n "$files" ] || { echo "no bg jobs in $d"; exit 0; }
+now=$(date +%s)
+printf "%-22s %-22s %-9s %s\n" JOB STATE "LAST OUT" COMMAND
+printf "%s\n" "$files" | while IFS= read -r f; do
+  n=$(basename "$f" .log)
+  last=$(tail -n 1 "$f")
+  case $last in
+    "[rmpg exit "*"]") st=${last#"[rmpg exit "}; st="exit ${st%"]"}" ;;
+    *) if tmux list-windows -a -F "#W" 2>/dev/null | grep -qx "$n"; then st=running; else st="gone, no exit code"; fi ;;
+  esac
+  m=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f")
+  a=$((now - m))
+  if [ $a -lt 120 ]; then age=${a}s; elif [ $a -lt 7200 ]; then age=$((a / 60))m; else age=$((a / 3600))h; fi
+  printf "%-22s %-22s %-9s %s\n" "$n" "$st" "$age ago" "$(cat "$d/$n.cmd" 2>/dev/null)"
+done'
 
 case $sub in
   __complete)
@@ -293,15 +428,26 @@ case $sub in
     [[ $# -gt 0 ]] || { usage >&2; exit 2; }
     flush
     name=rmpg-$(date +%H%M%S)-$$
-    log=/tmp/rmpg/$name.log
+    log=$(printf %q "$logdir/$name.log")
     inner="set -o pipefail; cd $(printf %q "$dir") && { $*; } 2>&1 | tee $log; echo \"[rmpg exit \${PIPESTATUS[0]}]\" | tee -a $log; exec bash"
-    "${ssh_[@]}" "$dest" "mkdir -p /tmp/rmpg && { tmux has-session -t $RMPG_SESSION 2>/dev/null || tmux new -d -s $RMPG_SESSION -c $(printf %q "$RMPG_DIR"); } && tmux new-window -d -t $RMPG_SESSION: -n $name $(printf %q "bash -lc $(printf %q "$inner")")"
+    # $name.cmd: the command, for `rmpg jobs`; the empty log exists at once, so `rmpg log -f` can't miss it
+    "${ssh_[@]}" "$dest" "mkdir -p $lq && printf '%s\n' $(printf %q "$*") >$lq/$name.cmd && : >$log && { tmux has-session -t $RMPG_SESSION 2>/dev/null || tmux new -d -s $RMPG_SESSION -c $(printf %q "$RMPG_DIR"); } && tmux new-window -d -t $RMPG_SESSION: -n $name $(printf %q "bash -lc $(printf %q "$inner")")"
     if [[ -d $root/.rmpg ]]; then echo "$name" >>"$root/.rmpg/$RMPG_MACHINE.logs"; fi # for `rmpg log <TAB>`
     echo "started tmux window $name on @$RMPG_MACHINE; output: rmpg @$RMPG_MACHINE log $name"
     ;;
   log)
-    "${ssh_[@]}" "$dest" "f=\$(ls -t /tmp/rmpg/${1:-*}.log 2>/dev/null | head -n1); [ -n \"\$f\" ] || { echo 'rmpg: no bg logs' >&2; exit 1; }; tail -n 200 \"\$f\""
+    fol= pat='*'
+    for a in "$@"; do
+      case $a in
+        -f | --follow) fol=1 ;;
+        -*) usage >&2; exit 2 ;;
+        *) pat=$a ;;
+      esac
+    done
+    if [[ -n $fol ]]; then follow_log "$pat"; fi
+    "${ssh_[@]}" "$dest" "f=\$(ls -t $lq/$pat.log 2>/dev/null | head -n1); [ -n \"\$f\" ] || { echo 'rmpg: no bg logs' >&2; exit 1; }; tail -n 200 \"\$f\""
     ;;
+  jobs) "${ssh_[@]}" "$dest" "exec bash -c $(printf %q "$jobs_remote") _ $lq" ;;
   sh) exec "${ssh_[@]}" -t "$dest" "tmux new -A -s $RMPG_SESSION -c $(printf %q "$dir")" ;;
   sync)
     flush
