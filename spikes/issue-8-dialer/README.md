@@ -39,6 +39,18 @@ Mac ──POST /dial (token, Mac only)──▶ Worker ──▶ Durable Object 
 - **Keep J:** one connection ≥ 100 MB/s and the CPU/duration limits don't cut a 10 GB session; then a second round with parallel connections (one Durable Object each) to see it scale.
 - **Kill J:** < 30 MB/s per connection, or sessions cut by limits that more connections can't work around.
 
+## Results (2026-12-27: Workers Free, one connection, a Vast box in Korea)
+
+| Path into the same box | Throughput |
+|---|---|
+| **J**: Durable Object dials the box's mapped port, streams R2 ranges | **1.7 MB/s** (13 Mbit/s), steady for minutes, never cut |
+| Control: the box downloads from Cloudflare's edge (25 MB speed test) | 56 MB/s |
+| Control: another Vast box pushes plain TCP into the same mapped port (`box/tcp_control.py`) | 82 MB/s |
+
+- Dialing in works: the box saw `HELLO` from a Cloudflare address on its own mapped port, with no secret on the box.
+- Throughput is at kill level (bar: keep ≥ 100 MB/s, kill < 30 MB/s). The box and Vast's port mapping are not the limit (56–82 MB/s); the dialer path is, ~48× slower than plain TCP into the same port.
+- Open: whether the Free plan's CPU cap throttles the Durable Object. A Workers Paid run would settle it; even 15× faster would only reach the kill line.
+
 ## Not tested here
 
 Mac-asleep lifecycle (the trigger request stays open), writes / append-only outputs, parallel connections, data integrity hashing, reconnects. All of that only matters if the throughput passes.
