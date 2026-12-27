@@ -43,13 +43,15 @@ Mac ──POST /dial (token, Mac only)──▶ Worker ──▶ Durable Object 
 
 | Path into the same box | Throughput |
 |---|---|
-| **J**: Durable Object dials the box's mapped port, streams R2 ranges | **1.7 MB/s** (13 Mbit/s), steady for minutes, never cut |
+| **J**: Durable Object dials the box's mapped port, streams R2 ranges (Workers Free) | **1.7 MB/s** (13 Mbit/s), steady for minutes, never cut |
+| **J** again on Workers Paid, `cpu_ms = 300000` | **2.5 MB/s**, steady |
 | Control: the box downloads from Cloudflare's edge (25 MB speed test) | 56 MB/s |
 | Control: another Vast box pushes plain TCP into the same mapped port (`box/tcp_control.py`) | 82 MB/s |
 
 - Dialing in works: the box saw `HELLO` from a Cloudflare address on its own mapped port, with no secret on the box.
 - Throughput is at kill level (bar: keep ≥ 100 MB/s, kill < 30 MB/s). The box and Vast's port mapping are not the limit (56–82 MB/s); the dialer path is, ~48× slower than plain TCP into the same port.
-- Open: whether the Free plan's CPU cap throttles the Durable Object. A Workers Paid run would settle it; even 15× faster would only reach the kill line.
+- The Free plan's CPU cap was not the cause: Workers Paid moved it from 1.7 to 2.5 MB/s. **J is killed**: ~12× under the kill line, ~130× under the 330 MB/s target (≈ 130 parallel connections).
+- Not chased: placing the Durable Object nearer the box (`locationHint`). If the limit is round-trip time, that is worth a few ×, not 12–130×.
 
 ## Not tested here
 

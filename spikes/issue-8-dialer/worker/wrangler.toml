@@ -21,8 +21,7 @@ bucket_name = "rmpg-spike"
 ALLOWED_PREFIX = "spike/"
 MAX_CHUNK = "268435456" # 256 MiB per request
 
-# No [limits] block: the free plan rejects it (code 100328) and caps CPU at ~10 ms per request. Streaming
-# via pipeTo may stay under that; if the session gets cut, that is a result, and Workers Paid with
-#   [limits]
-#   cpu_ms = 300000
-# is the next step.
+# Needs Workers Paid (the free plan rejects [limits], code 100328, and caps CPU at ~10 ms per request).
+# Run 1 on Free: 1.7 MB/s; this is run 2, to see whether the CPU cap was the bottleneck.
+[limits]
+cpu_ms = 300000
