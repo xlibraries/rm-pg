@@ -87,7 +87,7 @@
           "type": "array",
           "items": { "type": "string" },
           "default": [],
-          "description": "Extra Mutagen ignore patterns (gitignore-like). Applied on next Connect."
+          "description": "Extra Mutagen ignore patterns (gitignore-like), on top of the project's .rmpgignore (or .gitignore). Prefer .rmpgignore: it travels with the repo. Applied on next Connect."
         },
         "rmpg.outputs": {
           "type": "array",

@@ -145,21 +145,30 @@ per GPU utilization, VRAM, power, temperature, SM clock (`nvidia-smi`); CPU % of
 | Setting | Default | |
 |---|---|---|
 | `rmpg.remoteRoot` | `/workspace` | Project syncs to `<remoteRoot>/<folder>` |
-| `rmpg.extraIgnores` | `[]` | Extra never-sync patterns (gitignore-like) |
+| `rmpg.extraIgnores` | `[]` | Extra never-sync patterns (gitignore-like), per machine. Prefer the project's `.rmpgignore` (travels with the repo) |
 | `rmpg.outputs` | `[]` | Output folders, relative to the synced folder (e.g. `["exp/outputs"]`): box → Mac only, see below |
 | `rmpg.mutagenPath` | empty | Empty = `third-party/mutagen/build/mutagen`. CLI equivalent: `RMPG_MUTAGEN` env var |
 | `rmpg.sidebar.otherFolders` | `true` | Show other folders' connections, collapsed under "Other folders"; `false` hides them |
 
-**Outputs**: write run results (videos, renders) into a folder listed in `rmpg.outputs`. Each gets its own one-way-safe Mutagen session from the box to the Mac, and the main two-way sync skips it. Files show up on the Mac as they are written, everything in them syncs (the `.gitignore` is not applied, so `*.mp4` comes too), and nothing on the Mac is ever sent back. Why: the main sync lets the Mac win conflicts, so a copy taken while the box was still writing (half an mp4) could overwrite the finished file on the box. Deleting a file on the box deletes the Mac's copy too, unless it was changed on the Mac: a file edited on the Mac stays as edited (shown as a conflict), and files only on the Mac are never touched. The folders are created on both sides on Connect; `rmpg sync` and `rmpg status` include them.
+**Outputs**: write run results (videos, renders) into a folder listed in `rmpg.outputs`. Each gets its own one-way-safe Mutagen session from the box to the Mac, and the main two-way sync skips it. Files show up on the Mac as they are written, everything in them syncs (the sync rules are not applied, so `*.mp4` comes too), and nothing on the Mac is ever sent back. Why: the main sync lets the Mac win conflicts, so a copy taken while the box was still writing (half an mp4) could overwrite the finished file on the box. Deleting a file on the box deletes the Mac's copy too, unless it was changed on the Mac: a file edited on the Mac stays as edited (shown as a conflict), and files only on the Mac are never touched. The folders are created on both sides on Connect; `rmpg sync` and `rmpg status` include them.
 
-**Never synced**: `.git`, `.venv`, `venv`, `node_modules`, `__pycache__`, `.claude`, `.rmpg.env`, secrets (`.env*`, `*.pem`, `*.key`, `*env.sh`, `id_rsa*`, `id_ed25519*`, `rclone*.conf`), everything in the project's root `.gitignore`, `rmpg.extraIgnores`. `rmpg.outputs` folders sync one way only (box → Mac).
+**Sync rules (`.rmpgignore`)**: put a `.rmpgignore` at the synced folder's root, in Mutagen ignore syntax (gitignore-like; `!pattern` re-includes), and commit it. When it exists it replaces `.gitignore` for syncing: what goes into git and what goes to the box are separate questions (a tracked file that `.gitignore` matches, or a code folder named like an ignored one, still reaches the box). Without it, the root `.gitignore` is used as before. Connect's confirm dialog names the file and its pattern count. Example:
+
+```
+*.ckpt
+/runs/
+/data/**/cache
+!/data/small/
+```
+
+**Never synced**: `.git`, `.venv`, `venv`, `node_modules`, `__pycache__`, `.claude`, `.rmpg`, `.rmpg.env`, secrets (`.env*`, `*.pem`, `*.key`, `*env.sh`, `id_rsa*`, `id_ed25519*`, `rclone*.conf`), everything in the project's `.rmpgignore` (or, without one, its root `.gitignore`), `rmpg.extraIgnores`. A `!` line can re-include a secret-looking file; Connect then warns that it will upload. `rmpg.outputs` folders sync one way only (box → Mac).
 
 ## 6. Know before using
 
 - **Deletes propagate both ways.** `rm -rf` on the remote deletes on your Mac. Commit often.
 - **No `.git` on the remote**: run git locally.
-- **Outputs come back**: anything written inside the project syncs to your Mac unless ignored. Add `checkpoints/`, `wandb/`, `data/` etc. to `.gitignore`.
-- **Ignore changes need a reconnect** (Mutagen fixes ignores when the session is created). Only the project's root `.gitignore` is read.
+- **Outputs come back**: anything written inside the project syncs to your Mac unless ignored. Add `checkpoints/`, `wandb/`, `data/` etc. to `.rmpgignore`.
+- **Sync-rule changes need a reconnect** (Mutagen fixes ignores when the session is created). The sidebar shows **sync rules changed: reconnect to apply** (hover: what would be added / dropped) until you Disconnect and Connect again. Only the root `.rmpgignore` / `.gitignore` is read.
 - **Python envs are per machine.** Build the venv on the remote, outside the project or in an ignored dir.
 - Killing a local `rmpg run` may leave the remote process running; use `rmpg bg` for anything long.
 - Mutagen state lives in `~/.mutagen-dev`. Don't run a Homebrew `mutagen` alongside it.
