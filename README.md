@@ -189,3 +189,11 @@ npm install && npm run compile
 rm ~/.vscode/extensions/local.rm-pg-0.1.0 ~/.local/bin/rmpg
 third-party/mutagen/build/mutagen daemon stop
 ```
+
+## 9. Development
+
+```sh
+bash tests/completion.sh   # tab completion (bash, zsh logic, real zsh TAB, log-name cache); offline, ~15 s
+```
+
+CI (`.github/workflows/test.yml`) runs it on macOS (system bash 3.2) and Ubuntu for every pull request.
