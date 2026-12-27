@@ -5,3 +5,4 @@ out
 .env*
 # rm-pg sync reads this file: keep the Mutagen submodule (source + build) off the boxes. Git still tracks the gitlink.
 /third-party/
+.worktrees/
