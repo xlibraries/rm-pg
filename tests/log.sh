@@ -202,7 +202,11 @@ printf 'python a.py\n' >"$box/rmpg-100000-1.cmd"
 printf 'b\n' >"$box/rmpg-110000-2.log"
 printf 'python b.py --lr 1e-3\n' >"$box/rmpg-110000-2.cmd"
 printf 'c\n' >"$box/rmpg-120000-3.log"
+# Distinct mtimes: Linux stamps files on a coarse clock, so files written ms apart can tie, and ls -t
+# then sorts them by name.
 touch -t 202001010000 "$box/rmpg-100000-1.log"
+touch -t 202001010001 "$box/rmpg-110000-2.log"
+touch -t 202001010002 "$box/rmpg-120000-3.log"
 echo rmpg-110000-2 >"$FAKE_TMUX_WINDOWS"
 "$repo/cli/rmpg" jobs >"$tmp/out" 2>&1
 row() { awk -v n="$1" '$1 == n' "$tmp/out" | tr -s ' '; }
