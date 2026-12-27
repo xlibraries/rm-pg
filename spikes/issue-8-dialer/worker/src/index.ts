@@ -24,6 +24,9 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (req.method !== 'POST' || url.pathname !== '/dial') return new Response('not found', { status: 404 });
+    // Fail closed: before `wrangler secret put TRIGGER_TOKEN`, the token is undefined and would otherwise
+    // match the literal header "Bearer undefined".
+    if (!env.TRIGGER_TOKEN || env.TRIGGER_TOKEN.length < 32) return new Response('not configured', { status: 503 });
     if (!timingSafeEqual(req.headers.get('authorization') ?? '', `Bearer ${env.TRIGGER_TOKEN}`)) {
       return new Response('unauthorized', { status: 401 });
     }
