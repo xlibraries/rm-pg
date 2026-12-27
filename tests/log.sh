@@ -86,6 +86,13 @@ follow() { # ARGS... -> $rc; stdout in $tmp/out, stderr in $tmp/err. A hang fail
   if kill -0 "$p" 2>/dev/null; then # dump who is still running (and in what state) before killing it
     echo "HANG: rmpg log -f $* still running after 30 s. stderr: $(cat "$tmp/err")" >&2
     ps -A -o pid=,ppid=,stat=,args= | grep -E "rmpg|\.tmp-log|tail|tee|wc|sleep" | grep -v grep | cut -c1-200 >&2
+    if [[ -d /proc/$p ]]; then # Linux: where each child waits in the kernel, and who holds the follow fifos
+      for c in $(pgrep -P "$p"); do echo "  pid $c ($(cat /proc/$c/comm)) waits in: $(cat /proc/$c/wchan)" >&2; done
+      for d in /proc/[0-9]*; do
+        h=$(ls -l "$d/fd" 2>/dev/null | grep -E 'rmpg-follow' | sed 's/.* \([0-9]*\) -> /fd \1 -> /' | tr '\n' ' ')
+        [[ -n $h ]] && echo "  ${d#/proc/} ($(cat "$d/comm" 2>/dev/null)): $h" >&2
+      done
+    fi
     pkill -TERM -P "$p" 2>/dev/null
     kill -TERM "$p" 2>/dev/null
     sleep 1
