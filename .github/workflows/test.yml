@@ -27,4 +27,4 @@ jobs:
         with:
           node-version: 20
       - name: Compile + extension unit tests
-        run: npm ci && npm run compile && node tests/cli-link.js && node tests/scope.js
+        run: npm ci && npm run compile && node tests/cli-link.js && node tests/scope.js && node tests/ignores.js

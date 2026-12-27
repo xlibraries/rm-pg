@@ -1,0 +1,7 @@
+# rm-pg's sync rules: what stays off a box connected to this folder (Mutagen ignore syntax, `!` re-includes).
+# Replaces .gitignore for syncing. Built-in defaults always apply as well: .venv venv node_modules __pycache__
+# .claude .rmpg and secret-looking files (.env* *.pem *.key *env.sh id_rsa* id_ed25519* rclone*.conf).
+/third-party/
+/out/
+*.vsix
+/tests/.tmp*/

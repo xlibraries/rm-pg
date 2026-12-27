@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { linkState, onPath, placeLink, shouldRelinkOnStartup } from './cliLink';
 import { isOwn, partition, pruneMadeHere } from './scope';
+import { IgnoreSource, RMPGIGNORE, ignoreDrift, ignoreMatcher, projectIgnores, syncIgnores } from './ignores';
 
 // One folder can sync with several machines. Each connection keeps two files in <folder>/.rmpg/:
 // <machine>.env (settings, sourced by cli/rmpg) and, when it follows a checkout, <machine>.heads
@@ -523,15 +524,22 @@ function gateReason(b: Box): string | undefined {
   return diffs.length ? diffs.join(' · ') : undefined;
 }
 
-// Root .gitignore only; Mutagen's ignore syntax is gitignore-like.
-function gitignore(dir: string): string[] {
-  const f = path.join(dir, '.gitignore');
-  if (!fs.existsSync(f)) return [];
-  return fs
-    .readFileSync(f, 'utf8')
-    .split('\n')
-    .map(l => l.trim())
-    .filter(l => l && !l.startsWith('#'));
+// The ignore list Connect gives Mutagen for `dir` now (see ignores.ts): built-in defaults, the project's
+// .rmpgignore (or root .gitignore), rmpg.extraIgnores, output folders. The sidebar compares live sessions
+// against it to say "reconnect to apply".
+function wantedIgnores(dir: string): { list: string[]; source: IgnoreSource; count: number } {
+  const read = (f: string) => {
+    try {
+      return fs.readFileSync(path.join(dir, f), 'utf8');
+    } catch {
+      return undefined;
+    }
+  };
+  const proj = projectIgnores({ rmpgignore: read(RMPGIGNORE), gitignore: read('.gitignore') });
+  const list = syncIgnores({
+    defaults: DEFAULT_IGNORES, project: proj.patterns, extra: cfg().get<string[]>('extraIgnores', []), outputs: outputs(),
+  });
+  return { list, source: proj.source, count: proj.patterns.length };
 }
 
 // rmpg.outputs: folders (relative to the synced folder) that sync remote -> this Mac only, each in its own
@@ -560,25 +568,6 @@ async function flushOutputs(box: Box) {
 
 async function terminateOutputs(box: Box) {
   if ((await outSessions(box)).length) await run(mutagen(), ['sync', 'terminate', '--label-selector', outLabel(box)]);
-}
-
-// Rough gitignore matcher for the pre-sync summary only; Mutagen does the real matching.
-function matcher(patterns: string[]) {
-  const res = patterns
-    .filter(p => !p.startsWith('!'))
-    .map(p => {
-      const anchored = p.startsWith('/') || p.slice(0, -1).includes('/');
-      const body = p
-        .replace(/^\//, '')
-        .replace(/\/$/, '')
-        .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-        .replace(/\*\*/g, '\0')
-        .replace(/\*/g, '[^/]*')
-        .replace(/\?/g, '[^/]')
-        .replace(/\0/g, '.*');
-      return new RegExp(anchored ? `^${body}(/|$)` : `(^|/)${body}(/|$)`);
-    });
-  return (rel: string) => res.some(r => r.test(rel));
 }
 
 // What would upload (approximate, see matcher) and which secret-looking files stay local / would leak.
@@ -764,21 +753,25 @@ async function connect(machine?: Machine) {
   };
 
   // Last look before anything leaves this machine.
-  const ignores = [
-    ...DEFAULT_IGNORES, ...gitignore(dir), ...cfg().get<string[]>('extraIgnores', []),
-    ...outs.map(o => `/${o}`), // their own one-way sessions
-  ];
-  const sv = survey(dir, matcher(ignores));
+  const wanted = wantedIgnores(dir);
+  const ignores = wanted.list;
+  const sv = survey(dir, ignoreMatcher(ignores));
+  const rulesFile = wanted.source === RMPGIGNORE ? RMPGIGNORE : '.rmpgignore (or .gitignore)';
   const detail = [
     `${dir}\n→ @${name} ${box.host}:${box.dir}`,
     `${settingsText(box)}${box.follow === 'branch' ? `: ${headsText(dir, heads)}` : ''}`,
+    wanted.source === RMPGIGNORE
+      ? `Sync rules: ${RMPGIGNORE} (${wanted.count} patterns) + built-in defaults`
+      : wanted.source === '.gitignore'
+        ? `Sync rules: .gitignore (${wanted.count} patterns) + built-in defaults. Add a ${RMPGIGNORE} to sync by its own rules.`
+        : `Sync rules: built-in defaults only (no ${RMPGIGNORE} or .gitignore)`,
     outs.length ? `Outputs (box → this Mac only): ${outs.map(o => path.relative(dir, outLocal(box, o)) + '/').join(', ')}` : '',
     others.length ? `Also connected to this folder: ${others.map(b => `@${b.machine} (${settingsText(b)})`).join(', ')}` : '',
     same ? `Replaces the existing connection to this machine (@${same.machine}).` : '',
     `≈ ${sv.files} files, ${size(sv.bytes)}`,
     sv.kept.length ? `Kept local (secret-looking): ${list(sv.kept)}` : '',
     sv.leaking.length
-      ? `⚠️ WILL UPLOAD secret-looking files: ${list(sv.leaking)}\nAdd them to .gitignore or rmpg.extraIgnores to keep them local.`
+      ? `⚠️ WILL UPLOAD secret-looking files: ${list(sv.leaking)}\nAdd them to ${rulesFile} or rmpg.extraIgnores to keep them local.`
       : '',
   ].filter(Boolean).join('\n\n');
   const ok = sv.leaking.length ? 'Upload anyway' : 'Sync';
@@ -1140,6 +1133,30 @@ function connRows(box: Box, s: any, outs: any[]): Conn {
       // gateReason already reports the unreadable heads file
     }
   }
+  // Mutagen fixed this session's ignores when it was created; editing .rmpgignore/.gitignore/settings since
+  // only takes effect on the next Connect, so say so instead of letting it look applied.
+  let drift: Row[] = [];
+  try {
+    const want = wantedIgnores(box.local);
+    const dr = ignoreDrift(s.ignore?.paths ?? [], want.list);
+    if (dr.changed) {
+      const few = (a: string[]) => (a.length ? a.slice(0, 10).join('  ') + (a.length > 10 ? `  …+${a.length - 10}` : '') : '—');
+      drift = [{
+        label: 'sync rules changed: reconnect to apply',
+        icon: 'warning',
+        description: `+${dr.added.length} −${dr.removed.length} (${want.source})`,
+        tooltip: [
+          `This sync still uses the ignore rules it was created with; ${want.source === 'none' ? 'settings' : `${want.source} or settings`} changed since.`,
+          `Would add: ${few(dr.added)}`,
+          `Would drop: ${few(dr.removed)}`,
+          dr.added.length + dr.removed.length ? '' : 'Same rules, new order (order matters for ! patterns).',
+          'Apply: Disconnect, then Connect again (Machines view ⏻).',
+        ].filter(Boolean).join('\n'),
+      }];
+    }
+  } catch {
+    // invalid rmpg.outputs: Connect reports it
+  }
   const rows: Row[] = [
     gate
       ? {
@@ -1150,6 +1167,7 @@ function connRows(box: Box, s: any, outs: any[]): Conn {
       : paused
         ? { label: box.follow === 'demand' ? 'paused: syncs on rmpg sync/run/bg or Sync Now' : 'paused', icon: 'debug-pause', command: status }
         : { label: d.text, icon, description: s.status, command: status },
+    ...drift,
     ...follows,
     ...(d.file && !gate && !paused ? [{ label: d.file, icon: 'file', description: 'transferring' }] : []),
     ...outs.map(o => {
