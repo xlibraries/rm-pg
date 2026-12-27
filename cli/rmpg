@@ -12,7 +12,10 @@ rmpg [@NAME] jobs         bg jobs on the box: state / exit code, last output, co
 rmpg [@NAME] sh           attach the connection's tmux session
 rmpg [@NAME] sync         block until local and remote are identical
 rmpg [@NAME] status       mutagen sync status
-rmpg ls                   machines connected to this folder
+rmpg [@NAME] disconnect   final sync, stop syncing, forget the connection (files on the box stay);
+                          refuses if the final sync can't run (box down, waiting on a checkout) unless --force
+rmpg disconnect --all     the same for every machine connected to this folder
+rmpg ls                   machines connected to this folder, with live sync state
 rmpg completion zsh|bash  print tab completion; add  eval "$(rmpg completion zsh)"  to ~/.zshrc (after compinit)
 @NAME picks the machine; needed only when the folder is connected to several.
 EOF
@@ -34,7 +37,8 @@ _rmpg() {
     'sh:attach the tmux session'
     'sync:wait until Mac and box match'
     'status:mutagen sync status'
-    'ls:machines connected to this folder'
+    'disconnect:final sync, stop syncing, forget the connection'
+    'ls:machines connected to this folder, with sync state'
     'completion:print the completion script'
     'help:usage'
   )
@@ -63,6 +67,7 @@ _rmpg() {
       fi
       ;;
     completion) (( CURRENT == 3 )) && compadd zsh bash ;;
+    disconnect) compadd -- --force --all ;;
   esac
 }
 compdef _rmpg rmpg
@@ -88,7 +93,7 @@ _rmpg() {
     i=2
   fi
   if ((n == i)); then
-    COMPREPLY=($(compgen -W "run bg log jobs sh sync status ls completion help" -- "$cur"))
+    COMPREPLY=($(compgen -W "run bg log jobs sh sync status disconnect ls completion help" -- "$cur"))
     return
   fi
   case ${w[i]} in
@@ -99,6 +104,7 @@ _rmpg() {
       fi
       ;;
     completion) ((n == i + 1)) && COMPREPLY=($(compgen -W "zsh bash" -- "$cur")) ;;
+    disconnect) COMPREPLY=($(compgen -W "--force --all" -- "$cur")) ;;
   esac
   return 0
 }
@@ -154,13 +160,33 @@ fi
 sub=$1
 shift
 
+# State of one session from a `mutagen sync list` listing (sessions_tpl lines: name, paused, conflicts,
+# status, last error): paused / waiting: … / error: … / N conflicts / Mutagen's status / no sync session.
+sessions_tpl='{{range .}}{{.Name}}{{"\t"}}{{.Paused}}{{"\t"}}{{len .Conflicts}}{{"\t"}}{{.Status.Description}}{{"\t"}}{{.LastError}}{{"\n"}}{{end}}'
+session_state() { # SESSION LISTING
+  local name paused conflicts status err wre='(^|: )waiting: (.*)' # regex in a variable: bash 3.2 safe
+  while IFS=$'\t' read -r name paused conflicts status err; do
+    [[ $name == "$1" ]] || continue
+    if [[ $paused == true ]]; then echo paused
+    elif [[ $err =~ $wre ]]; then echo "waiting: ${BASH_REMATCH[2]}" # the fork's checkout gate
+    elif [[ -n $err ]]; then echo "error: ${err:0:100}"
+    elif [[ ${conflicts:-0} != 0 ]]; then echo "$conflicts conflicts"
+    else echo "$status" | tr '[:upper:]' '[:lower:]'
+    fi
+    return 0
+  done <<<"$2"
+  echo "no sync session (reconnect)"
+}
+
 if [[ $sub == ls ]]; then
+  listing=$(mg sync list --template "$sessions_tpl" 2>/dev/null || true)
   for f in "${envs[@]}"; do
     (
-      unset RMPG_FOLLOW RMPG_DIRECTION
+      unset RMPG_FOLLOW RMPG_DIRECTION RMPG_SESSION
       # shellcheck source=/dev/null
       source "$f"
-      printf '@%s\t%s@%s:%s\t%s · %s\n' "$(conn_name "$f")" "$RMPG_USER" "$RMPG_HOST" "$RMPG_PORT" "${RMPG_FOLLOW:-any}" "${RMPG_DIRECTION:-two-way}"
+      printf '@%s\t%s@%s:%s\t%s · %s\t%s\n' "$(conn_name "$f")" "$RMPG_USER" "$RMPG_HOST" "$RMPG_PORT" \
+        "${RMPG_FOLLOW:-any}" "${RMPG_DIRECTION:-two-way}" "$(session_state "${RMPG_SESSION:-}" "$listing")"
     )
   done
   exit 0
@@ -170,6 +196,9 @@ if [[ $sub == __complete && ${1:-} == machines ]]; then
   exit 0
 fi
 
+# `disconnect --all` acts on every connection here, so it needs no @NAME (it loops further down).
+all=
+if [[ $sub == disconnect ]]; then for a in "$@"; do if [[ $a == --all ]]; then all=1; fi; done; fi
 pick=
 names=
 for f in "${envs[@]}"; do
@@ -178,7 +207,7 @@ for f in "${envs[@]}"; do
   if [[ -n $want && $n == "$want" ]]; then pick=$f; fi
 done
 if [[ -z $want ]]; then
-  if [[ ${#envs[@]} -eq 1 ]]; then
+  if [[ ${#envs[@]} -eq 1 || -n $all ]]; then
     pick=${envs[0]}
   else
     echo "rmpg: $root is connected to ${#envs[@]} machines; pick one: rmpg @NAME $sub ... (connected:$names)" >&2
@@ -219,10 +248,14 @@ hname() { case $1 in "ref: refs/heads/"*) echo "${1#ref: refs/heads/}" ;; *) ech
 # A connection that follows a checkout syncs only while this folder has exactly the recorded HEADs
 # (.rmpg/<name>.heads, enforced by the Mutagen fork's rmpg-gate). Refuse here rather than wait on a
 # flush that cannot complete or run the box's older code.
-gate() {
+# gate_check prints why the connection is waiting (one line per repo) and returns 1; 0 when it may sync.
+gate_check() {
   [[ $RMPG_FOLLOW == branch ]] || return 0
   local heads=$root/.rmpg/$RMPG_MACHINE.heads bad= rel want g got
-  [[ -f $heads ]] || { echo "rmpg: $heads missing; reconnect @$RMPG_MACHINE" >&2; exit 3; }
+  if [[ ! -f $heads ]]; then
+    echo "  $heads missing; reconnect @$RMPG_MACHINE"
+    return 1
+  fi
   while IFS=$'\t' read -r rel want || [[ -n ${rel:-} ]]; do
     [[ -n $rel ]] || continue
     if ! g=$(gitdir "$root/$rel"); then
@@ -235,7 +268,14 @@ gate() {
     fi
   done <"$heads"
   if [[ -n $bad ]]; then
-    printf 'rmpg: @%s is waiting; not running on stale code:\n%sswitch back, or "Follow Current Checkout" in the rm-pg sidebar\n' "$RMPG_MACHINE" "$bad" >&2
+    printf '%s' "$bad"
+    return 1
+  fi
+}
+gate() {
+  local bad
+  if ! bad=$(gate_check); then
+    printf 'rmpg: @%s is waiting; not running on stale code:\n%s\nswitch back, or "Follow Current Checkout" in the rm-pg sidebar\n' "$RMPG_MACHINE" "$bad" >&2
     exit 3
   fi
 }
@@ -412,6 +452,58 @@ printf "%s\n" "$files" | while IFS= read -r f; do
   printf "%-22s %-22s %-9s %s\n" "$n" "$st" "$age ago" "$(cat "$d/$n.cmd" 2>/dev/null)"
 done'
 
+# `mutagen sync flush ARGS...`, killed after RMPG_DISCONNECT_TIMEOUT s (default 300): a destroyed or
+# unreachable box would otherwise make the final sync wait forever. Returns 124 on timeout.
+disc_timeout=${RMPG_DISCONNECT_TIMEOUT:-300}
+timed_flush() {
+  [[ -x $mutagen ]] || return 1
+  "$mutagen" sync flush "$@" >/dev/null 2>&1 &
+  local p=$! n=0
+  while kill -0 "$p" 2>/dev/null; do
+    if ((n >= disc_timeout * 10)); then
+      kill "$p" 2>/dev/null
+      wait "$p" 2>/dev/null
+      return 124
+    fi
+    sleep 0.1
+    n=$((n + 1))
+  done
+  wait "$p"
+}
+
+# What the sidebar's Disconnect does, for the connection currently loaded (RMPG_*): final sync of the code
+# (skipped while waiting on a checkout) and of the outputs, terminate the sessions, delete the connection
+# file; files on the box stay. Non-interactive: where the sidebar asks, this refuses unless --force,
+# because a skipped or failed final sync means box-side changes since the last sync never reach this Mac.
+disconnect_current() { # FORCE ENVFILE
+  local force=$1 envf=$2 why= bad outs st
+  outs=$(mg sync list --label-selector "rmpg-out=$RMPG_SESSION" --template '{{len .}}' 2>/dev/null || echo 0)
+  if ! bad=$(gate_check); then
+    why="it is waiting on a checkout, so the code can't get a final sync:"$'\n'"$bad"
+  elif ! st=$(mg sync list "$RMPG_SESSION" --template '{{range .}}{{.Status.Description}}{{end}}' 2>/dev/null); then
+    : # no session left (terminated elsewhere): nothing to sync, just forget the connection
+  elif [[ $RMPG_FOLLOW != demand && $st == Connecting* ]]; then
+    why="the box is unreachable (the sync is reconnecting), so there is no final sync"
+  else
+    if [[ $RMPG_FOLLOW == demand ]]; then mg sync resume "$RMPG_SESSION" >/dev/null 2>&1 || true; fi
+    echo "rmpg: final sync with @${RMPG_MACHINE}..." >&2 # braces: bash 3.2 reads a following non-ASCII byte as part of the name
+    if ! timed_flush "$RMPG_SESSION"; then why="the final sync failed or took over ${disc_timeout}s (box unreachable?)"; fi
+  fi
+  if [[ $outs != 0 ]] && ! timed_flush --label-selector "rmpg-out=$RMPG_SESSION"; then
+    why+="${why:+; }the outputs' final sync failed"
+  fi
+  if [[ -n $why && -z $force ]]; then
+    if [[ $RMPG_FOLLOW == demand ]]; then mg sync pause "$RMPG_SESSION" >/dev/null 2>&1 || true; fi
+    printf 'rmpg: not disconnecting @%s: %s\nBox-side changes since the last sync would not reach this Mac. Disconnect anyway: rmpg @%s disconnect --force\n' \
+      "$RMPG_MACHINE" "$why" "$RMPG_MACHINE" >&2
+    return 3
+  fi
+  mg sync terminate "$RMPG_SESSION" >/dev/null 2>&1 || true # already gone is fine
+  if [[ $outs != 0 ]]; then mg sync terminate --label-selector "rmpg-out=$RMPG_SESSION" >/dev/null; fi
+  rm -f "$envf" "$root/.rmpg/$RMPG_MACHINE.heads"
+  echo "@$RMPG_MACHINE disconnected${why:+ without a complete final sync}; files on the box were left in place"
+}
+
 case $sub in
   __complete)
     case ${1:-} in
@@ -457,6 +549,29 @@ case $sub in
         { echo "rmpg: outputs flush failed (see: rmpg @$RMPG_MACHINE status)" >&2; exit 3; }
     fi
     echo "@$RMPG_MACHINE in sync"
+    ;;
+  disconnect)
+    force=
+    for a in "$@"; do
+      case $a in
+        --force) force=1 ;;
+        --all) ;;
+        *) usage >&2; exit 2 ;;
+      esac
+    done
+    if [[ -z $all ]]; then disconnect_current "$force" "$pick" || exit 3; exit 0; fi
+    rc=0
+    for f in "${envs[@]}"; do # each in a subshell: its own RMPG_* and gate state
+      (
+        unset RMPG_MACHINE RMPG_FOLLOW
+        # shellcheck source=/dev/null
+        source "$f"
+        RMPG_MACHINE=$(conn_name "$f")
+        RMPG_FOLLOW=${RMPG_FOLLOW:-any}
+        disconnect_current "$force" "$f"
+      ) || rc=3
+    done
+    exit "$rc"
     ;;
   status)
     mg sync list --long "$RMPG_SESSION"

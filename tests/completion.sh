@@ -38,7 +38,7 @@ check() { # NAME WANT GOT
     fails=$((fails + 1))
   fi
 }
-SUBS='bg completion help jobs log ls run sh status sync'
+SUBS='bg completion disconnect help jobs log ls run sh status sync'
 LOGS='rmpg-100000-1 rmpg-110000-2'
 
 # ---- bash
@@ -60,6 +60,7 @@ check 'bash: machines ("@" left to bash)' 'alpha beta' "$(comp 'rmpg @')"
 check 'bash: machine prefix' 'alpha' "$(comp 'rmpg @al')"
 check 'bash: subcommand after @NAME' 'log' "$(comp 'rmpg @alpha lo')"
 check 'bash: completion shells' 'bash zsh' "$(comp 'rmpg completion ')"
+check 'bash: disconnect flags' '--all --force' "$(comp 'rmpg disconnect --')"
 check 'bash: run CMD completes commands' 'bash' "$(comp 'rmpg run bas' | tr ' ' '\n' | grep -x bash)"
 check 'bash: log names (offline, cache)' "$LOGS" "$(comp 'rmpg @alpha log ')"
 check 'bash: log -<TAB> offers -f' '-f' "$(comp 'rmpg @alpha log -')"
