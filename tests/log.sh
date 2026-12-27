@@ -76,9 +76,24 @@ reset() { # empty box, no windows, no ssh calls, no drop
   : >"$FAKE_TMUX_WINDOWS"
   unset FAKE_SSH_DROP
 }
-follow() { # ARGS... -> $rc; stdout in $tmp/out, stderr in $tmp/err
-  "$repo/cli/rmpg" log -f "$@" >"$tmp/out" 2>"$tmp/err"
+follow() { # ARGS... -> $rc; stdout in $tmp/out, stderr in $tmp/err. A hang fails after 30 s (rc 124)
+  "$repo/cli/rmpg" log -f "$@" >"$tmp/out" 2>"$tmp/err" &
+  local p=$! n=0
+  while kill -0 "$p" 2>/dev/null && ((n < 300)); do
+    sleep 0.1
+    n=$((n + 1))
+  done
+  if kill -0 "$p" 2>/dev/null; then # dump who is still running (and in what state) before killing it
+    echo "HANG: rmpg log -f $* still running after 30 s. stderr: $(cat "$tmp/err")" >&2
+    ps -A -o pid=,ppid=,stat=,args= | grep -E "rmpg|\.tmp-log|tail|tee|wc|sleep" | grep -v grep | cut -c1-200 >&2
+    pkill -TERM -P "$p" 2>/dev/null
+    kill -TERM "$p" 2>/dev/null
+    sleep 1
+    kill -KILL "$p" 2>/dev/null
+  fi
+  wait "$p"
   rc=$?
+  if ((n >= 300)); then rc=124; fi
 }
 same() { cmp -s "$1" "$2" && echo identical || echo "differ: $(od -c "$2" | head -3 | tr -s ' ')"; }
 calls() { cat "$FAKE_SSH_COUNT" 2>/dev/null || echo 0; }
