@@ -6,3 +6,4 @@ out
 # Sync rules live in .rmpgignore. This line only protects rm-pg installs older than .rmpgignore (they sync by
 # .gitignore) from uploading the Mutagen submodule; drop it once none are left. Git still tracks the gitlink.
 /third-party/
+.worktrees/

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .s{stroke:#0b6b5f}.f{fill:#0b6b5f}
+    @media (prefers-color-scheme: dark){.s{stroke:#6ee7d6}.f{fill:#6ee7d6}}
+  </style>
+  <g class="s">
+    <rect x="2" y="4" width="8" height="6" rx="1"/>
+    <path d="M1 12.5h10"/>
+    <rect x="14" y="13" width="8" height="8" rx="1"/>
+    <path d="M14 17h8"/>
+    <path d="M12 5h5a2 2 0 0 1 2 2v3"/>
+    <path d="M17.5 8.5L19 10l1.5-1.5"/>
+    <path d="M12 19H7a2 2 0 0 1-2-2v-3"/>
+    <path d="M6.5 15.5L5 14l-1.5 1.5"/>
+  </g>
+  <circle class="f" cx="16.5" cy="15" r="0.6"/>
+  <circle class="f" cx="16.5" cy="19" r="0.6"/>
+</svg>

@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- Source for site/og.png (1200x630 share image). Not deployed: the Pages workflow uploads site/ only.
+     Render: headless Chrome, window 1200x630, screenshot to site/og.png. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@500;700&family=Geist+Mono:wght@500&display=swap">
+<style>
+  *{box-sizing:border-box;margin:0}
+  html,body{width:1200px;height:630px;overflow:hidden;background:#07090a}
+  body{position:relative;color:#eef2f0;font-family:Geist,ui-sans-serif,system-ui,sans-serif;padding:72px 80px}
+  body::before{content:"";position:absolute;inset:0;background:radial-gradient(560px 300px at 20% 10%,rgba(110,231,214,.20),transparent 70%),radial-gradient(520px 300px at 85% 80%,rgba(245,179,71,.14),transparent 70%)}
+  body::after{content:"";position:absolute;inset:0;opacity:.5;background-image:linear-gradient(rgba(255,255,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.06) 1px,transparent 1px);background-size:48px 48px;-webkit-mask-image:radial-gradient(ellipse 70% 80% at 30% 20%,#000 20%,transparent 75%)}
+  .in{position:relative;z-index:1;height:100%;display:flex;flex-direction:column}
+  .brand{display:flex;align-items:center;gap:14px;font:600 30px Geist,sans-serif}
+  .brand svg{width:40px;height:40px;color:#6ee7d6}
+  .brand small{font:500 22px Geist,sans-serif;color:#808b87}
+  h1{font:700 84px/1 Geist,sans-serif;letter-spacing:-.045em;margin-top:56px}
+  h1 span{background:linear-gradient(92deg,#6ee7d6,#b9f5ec 45%,#f5b347);-webkit-background-clip:text;background-clip:text;color:transparent}
+  p{font-size:28px;color:#bcc5c1;margin-top:24px}
+  .row{margin-top:auto;display:flex;align-items:center;gap:18px;font:500 20px "Geist Mono",ui-monospace,monospace;color:#808b87}
+  .pill{border:1px solid rgba(255,255,255,.16);border-radius:99px;padding:8px 16px;color:#eef2f0}
+  .mac{color:#6ee7d6}.box{color:#f5b347}
+</style>
+</head>
+<body>
+  <div class="in">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="8" height="6" rx="1"/><path d="M1 12.5h10"/><rect x="14" y="13" width="8" height="8" rx="1"/><path d="M14 17h8"/><circle cx="16.5" cy="15" r="0.4" fill="currentColor"/><circle cx="16.5" cy="19" r="0.4" fill="currentColor"/><path d="M12 5h5a2 2 0 0 1 2 2v3"/><path d="M17.5 8.5L19 10l1.5-1.5"/><path d="M12 19H7a2 2 0 0 1-2-2v-3"/><path d="M6.5 15.5L5 14l-1.5 1.5"/></svg>
+      rmpg <small>Remote Machine Playground</small>
+    </div>
+    <h1>Rent the GPU.<br><span>Keep your workspace.</span></h1>
+    <p>Live two-way sync to any SSH GPU box. Jobs that survive dropped connections.</p>
+    <div class="row">
+      <span class="pill"><span class="mac">your Mac</span> ⇄ <span class="box">rented box</span></span>
+      <span>free · open source · xlibraries.github.io/rm-pg</span>
+    </div>
+  </div>
+</body>
+</html>
