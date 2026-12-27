@@ -1,0 +1,27 @@
+# Spike for #8 (proposal J). No secrets in this file: the trigger token is set with
+#   wrangler secret put TRIGGER_TOKEN
+name = "rmpg-dialer-spike"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+
+[[durable_objects.bindings]]
+name = "DIALER"
+class_name = "Dialer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Dialer"]
+
+# The bucket is reached through this binding: no access key exists for the box (or anyone) to steal.
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "rmpg-spike"
+
+[vars]
+ALLOWED_PREFIX = "spike/"
+MAX_CHUNK = "268435456" # 256 MiB per request
+
+# CPU per invocation. Streaming via pipeTo should use little; raise if the spike hits the limit
+# (needs the Workers Paid plan; the free plan allows 10 ms).
+[limits]
+cpu_ms = 300000
